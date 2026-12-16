@@ -4,6 +4,7 @@ status: draft
 affected_repos: [sdd-factory-core]
 depends_on: [SF-004-compliance-linter, SF-007-workspace-and-local-runner]
 max_acu_budget: 30
+max_agent_minutes: 60
 max_ci_retries: 3
 milestone: M5
 ---

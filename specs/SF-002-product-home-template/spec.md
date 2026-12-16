@@ -1,9 +1,10 @@
 ---
 feature_id: SF-002-product-home-template
-status: draft
+status: in-progress
 affected_repos: [sdd-factory-core]
 depends_on: [SF-001-factory-conventions]
 max_acu_budget: 20
+max_agent_minutes: 60
 max_ci_retries: 3
 milestone: M1
 ---
@@ -39,5 +40,9 @@ Placeholders use `{{PRODUCT_NAME}}`, `{{ORG}}`, `{{FACTORY_VERSION}}` and are re
 4. `specs/_template/spec.md` frontmatter validates against the SF-001 schema once placeholders are filled.
 5. No file contains a placeholder other than the three documented ones.
 
+## Decisions
+- `.claude/skills/` is a copy of `.agents/skills/`, not a symlink (works on Windows and in CI).
+- `constitution.template.md` ships in the template; stamping copies it to product-owned `constitution.md`.
+
 ## Open questions
-- Keep `.claude/skills/` as a copy or a symlink? (Copy is safer on Windows and in CI.)
+None.

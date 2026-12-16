@@ -1,9 +1,10 @@
 ---
 feature_id: SF-003-service-spoke-template
-status: draft
+status: in-progress
 affected_repos: [sdd-factory-core]
 depends_on: [SF-001-factory-conventions]
 max_acu_budget: 20
+max_agent_minutes: 60
 max_ci_retries: 3
 milestone: M1
 ---
@@ -31,5 +32,9 @@ Out: workflow logic (SF-009, SF-010), skill body (SF-006).
 3. The agent-task issue template has the four required fields, and an issue body missing any of them fails the SF-010 Gate A regex.
 4. Every template path is listed in `tier-layout.yaml` (spoke section).
 
+## Decisions
+- Standalone spokes read the global constitution from `{{ORG}}/product-{{PRODUCT_NAME}}-home` at `Hub-Spec-SHA`, read-only (stated in the spoke router).
+- Spoke placeholders: `{{PRODUCT_NAME}}`, `{{ORG}}`, `{{FACTORY_VERSION}}`, `{{SERVICE_NAME}}`.
+
 ## Open questions
-- How does a spoke find the global constitution when cloned on its own (CI, cloud agent)? Proposal: hub URL + `Hub-Spec-SHA` in the issue, fetched read-only.
+None.

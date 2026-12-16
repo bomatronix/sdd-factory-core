@@ -1,0 +1,13 @@
+# Managed by sdd-factory-core. Do not edit here; upgrades overwrite this file.
+name: pr-quality-gate
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, closed]
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+jobs:
+  gates:
+    uses: {{ORG}}/sdd-factory-core/.github/workflows/verify-spoke-pr.yml@{{FACTORY_VERSION}}
+    secrets: inherit

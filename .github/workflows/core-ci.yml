@@ -1,0 +1,26 @@
+name: core-ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq bats shellcheck
+          pip install pyyaml jsonschema
+      - name: shellcheck
+        run: shellcheck -x $(git ls-files '*.sh')
+      - name: bats
+        run: bats tests/
+      - name: Factory specs validate
+        run: python3 -I scripts/lib/factory_lint.py frontmatter schemas/spec-frontmatter.schema.json specs/*/spec.md

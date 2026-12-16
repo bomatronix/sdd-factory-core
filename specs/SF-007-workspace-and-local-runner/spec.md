@@ -4,6 +4,7 @@ status: draft
 affected_repos: [sdd-factory-core]
 depends_on: [SF-002-product-home-template, SF-003-service-spoke-template, SF-006-implement-sdd-issue-skill]
 max_acu_budget: 25
+max_agent_minutes: 60
 max_ci_retries: 3
 milestone: M2
 ---
