@@ -21,3 +21,22 @@ written in the same `spec.md` format the factory enforces. Build order and miles
 
 A spec is **ready** when its acceptance criteria are testable, every `depends_on` entry is `implemented`,
 and its Open questions section is empty.
+
+## Using it today (M1)
+
+```bash
+pip install pyyaml jsonschema          # linter dependencies (bash 4+ and python3 also required)
+scripts/check-factory-compliance.sh path/to/product-x-home      # or a service spoke; --json for CI
+```
+
+- Conventions (IDs, lifecycle, labels, trailers, events, versioning): [docs/conventions.md](docs/conventions.md)
+- Schemas: [schemas/](schemas/) · Cross-repo auth: [ADR 002](docs/decisions/002-cross-repo-auth.md) (GitHub App)
+- Templates: [templates/product-home](templates/product-home), [templates/service-spoke](templates/service-spoke)
+
+## Development
+
+```bash
+sudo apt-get install bats shellcheck   # macOS: brew install bats-core shellcheck bash
+bats tests/
+shellcheck -x scripts/*.sh scripts/lib/*.sh templates/*/scripts/*.sh tests/helpers/*.sh
+```

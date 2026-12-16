@@ -1,0 +1,15 @@
+# Managed by sdd-factory-core. Do not edit here; upgrades overwrite this file.
+name: sync-spoke-status
+on:
+  repository_dispatch:
+    types: [spoke-pr-opened, spoke-pr-merged, spoke-escalated]
+permissions:
+  contents: write
+  issues: write
+concurrency:
+  group: sync-spoke-status
+  cancel-in-progress: false
+jobs:
+  sync:
+    uses: {{ORG}}/sdd-factory-core/.github/workflows/sync-spoke-status.yml@{{FACTORY_VERSION}}
+    secrets: inherit

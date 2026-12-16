@@ -1,9 +1,10 @@
 ---
 feature_id: SF-004-compliance-linter
-status: draft
+status: in-progress
 affected_repos: [sdd-factory-core]
 depends_on: [SF-002-product-home-template, SF-003-service-spoke-template]
 max_acu_budget: 20
+max_agent_minutes: 60
 max_ci_retries: 3
 milestone: M1
 ---
@@ -32,5 +33,9 @@ Dependencies: bash 4+, git, `yq`, `ajv-cli` (via `npx`) or `check-jsonschema`.
 3. Runs in under 10 seconds on a hub with 50 specs.
 4. `shellcheck` clean.
 
+## Decisions
+- Validator: Python `jsonschema` + `PyYAML` via `scripts/lib/factory_lint.py` (no Node needed in spokes).
+- Extra checks beyond the spec: `scripts-exec`, `cli-gates-block`, `placeholders`.
+
 ## Open questions
-- `ajv-cli` (needs Node) or `check-jsonschema` (needs Python) as the validator? Pick one to keep spokes' tool needs small.
+None.

@@ -1,0 +1,77 @@
+# Directory contract for each tier. Read by scripts/check-factory-compliance.sh
+# and scripts/upgrade-factory.sh (SF-013).
+#
+# owner: factory  -> replaced by upgrades; humans should not hand-edit
+# owner: product  -> written by the product or service team; upgrades never touch it
+# kind:  file | dir
+# required: true  -> missing path fails the `layout` check
+# template: path of the same item inside templates/<tier>/ when it differs (e.g. constitution)
+version: 1
+
+limits:
+  router_max_bytes: 16384      # AGENTS.md
+  pointer_max_bytes: 512       # CLAUDE.md, .github/copilot-instructions.md
+
+hub:
+  detect: [constitution.md, specs]
+  paths:
+    - {path: .factory-version, kind: file, owner: factory, required: true}
+    - {path: .gitignore, kind: file, owner: product, required: true}
+    - {path: AGENTS.md, kind: file, owner: factory, required: true}
+    - {path: CLAUDE.md, kind: file, owner: factory, required: true}
+    - {path: .github/copilot-instructions.md, kind: file, owner: factory, required: true}
+    - {path: README.md, kind: file, owner: product, required: true}
+    - {path: ROADMAP.md, kind: file, owner: product, required: true}
+    - {path: constitution.md, kind: file, owner: product, required: true, template: constitution.template.md}
+    - {path: constitution.template.md, kind: file, owner: factory, required: false}
+    - {path: workspace.yaml, kind: file, owner: product, required: true}
+    - {path: docs/architecture.md, kind: file, owner: product, required: true}
+    - {path: docs/decisions, kind: dir, owner: product, required: true}
+    - {path: specs, kind: dir, owner: product, required: true}
+    - {path: specs/_template/spec.md, kind: file, owner: factory, required: true}
+    - {path: specs/_template/plan.md, kind: file, owner: factory, required: true}
+    - {path: specs/_template/validation.md, kind: file, owner: factory, required: true}
+    - {path: .github/ISSUE_TEMPLATE/feature-epic.md, kind: file, owner: factory, required: true}
+    - {path: .github/workflows/verify-contracts.yml, kind: file, owner: factory, required: true}
+    - {path: .github/workflows/sync-spoke-status.yml, kind: file, owner: factory, required: true}
+    - {path: scripts/sync-workspace.sh, kind: file, owner: factory, required: true, executable: true}
+    - {path: scripts/run-local-factory.sh, kind: file, owner: factory, required: true, executable: true}
+    - {path: .agents/skills, kind: dir, owner: factory, required: true}
+    - {path: .claude/skills, kind: dir, owner: factory, required: true}
+    - {path: repos, kind: dir, owner: product, required: false}   # git-ignored local workspace
+  constitution:
+    file: constitution.md
+    required_headings:
+      - "## Service Boundaries"
+      - "## API and Event Contract Standards"
+      - "## Security and Auth"
+      - "## PII and Logging"
+      - "## Non-Functional Requirements"
+      - "## Contract-First Workflow Gates"
+
+spoke:
+  detect: [.specify]
+  paths:
+    - {path: .factory-version, kind: file, owner: factory, required: true}
+    - {path: AGENTS.md, kind: file, owner: factory, required: true}
+    - {path: CLAUDE.md, kind: file, owner: factory, required: true}
+    - {path: .github/copilot-instructions.md, kind: file, owner: factory, required: true}
+    - {path: .specify/memory/constitution.md, kind: file, owner: product, required: true, template: .specify/memory/constitution.template.md}
+    - {path: .specify/memory/constitution.template.md, kind: file, owner: factory, required: false}
+    - {path: .specify/specs/_template/plan.md, kind: file, owner: factory, required: true}
+    - {path: .specify/specs/_template/tasks.md, kind: file, owner: factory, required: true}
+    - {path: .specify/specs/_template/validation.md, kind: file, owner: factory, required: true}
+    - {path: .github/ISSUE_TEMPLATE/agent-task.md, kind: file, owner: factory, required: true}
+    - {path: .github/workflows/agent-dispatch.yml, kind: file, owner: factory, required: true}
+    - {path: .github/workflows/pr-quality-gate.yml, kind: file, owner: factory, required: true}
+    - {path: .agents/skills/implement-sdd-issue/SKILL.md, kind: file, owner: factory, required: true}
+    - {path: .claude/skills, kind: dir, owner: factory, required: true}
+  constitution:
+    file: .specify/memory/constitution.md
+    required_headings:
+      - "## Inheritance"
+      - "## Tech Stack"
+      - "## Approved Libraries"
+      - "## Forbidden Patterns"
+      - "## CLI Gates"
+    require_cli_gates_block: true

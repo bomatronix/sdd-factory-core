@@ -4,6 +4,7 @@ status: draft
 affected_repos: [sdd-factory-core]
 depends_on: [SF-005-spec-authoring-skills, SF-010-pr-gates-a-to-c]
 max_acu_budget: 25
+max_agent_minutes: 60
 max_ci_retries: 3
 milestone: M4
 ---

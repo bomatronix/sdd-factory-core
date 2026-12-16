@@ -4,6 +4,7 @@ status: draft
 affected_repos: [sdd-factory-core, "product-{{PILOT}}-home", "{{PILOT_SERVICE}}"]
 depends_on: [SF-015-pilot-product-hub]
 max_acu_budget: 30
+max_agent_minutes: 60
 max_ci_retries: 3
 milestone: M2
 ---

@@ -4,6 +4,7 @@ status: draft
 affected_repos: [sdd-factory-core]
 depends_on: [SF-001-factory-conventions, SF-002-product-home-template, SF-003-service-spoke-template, SF-004-compliance-linter, SF-005-spec-authoring-skills, SF-006-implement-sdd-issue-skill, SF-007-workspace-and-local-runner, SF-008-verify-contracts-workflow, SF-009-agent-dispatch-workflow, SF-010-pr-gates-a-to-c, SF-011-blind-semantic-reviewer, SF-012-retry-cap-and-status-sync]
 max_acu_budget: 10
+max_agent_minutes: 60
 max_ci_retries: 3
 milestone: M4
 ---
