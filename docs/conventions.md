@@ -112,6 +112,43 @@ Under `## Agent Execution Evidence` in `validation.md`, each gate is recorded as
 exit: <code>
 ````
 
+Evidence is written by `implement-sdd-issue/scripts/run-gates.sh`, never by hand. Each run replaces the section
+and adds a row to the `## Gate attempts` table in `tasks.md`; that row count is the attempt number checked
+against `max_ci_retries`.
+
+## Blocker format
+
+When an agent stops (gates still failing after `max_ci_retries`, a contract or constitution would have to
+change, or an input is missing), it writes this and opens no pull request:
+
+```markdown
+## Blocked: <feature-id>
+Feature-ID: <feature-id>
+Hub-Spec-SHA: <sha>
+**What failed:** <gate command or decision that blocks it>
+**Last output (tail):** <last 30 lines, in a code block>
+**What I tried:** <one line per attempt>
+**Question for a human:** <the single decision or fix needed>
+```
+
+| Mode | Where it goes |
+| --- | --- |
+| `FACTORY_MODE=local` | `.specify/specs/<feature-id>/BLOCKED.md`, committed on `feat/<feature-id>` |
+| `FACTORY_MODE=remote` | Comment on the spoke issue, plus the `needs-human` label |
+
+## Platform scripts
+
+| Script | Where | Does |
+| --- | --- | --- |
+| `init-product.sh` | core | Stamps a hub from a core tag (`git archive`), runs the linter |
+| `onboard-service.sh` | core | Adds the spoke layout to a service repo without overwriting its files |
+| `sync-workspace.sh` | hub | Clones/fast-forwards spokes into `repos/`, installs skills, reports version drift |
+| `run-local-factory.sh` | hub | Runs `claude -p`, `codex exec` or `opencode run` on one feature in one spoke |
+| `new-spec.sh`, `decompose.sh` | hub skills | Create a spec folder; open spoke issues for an approved spec |
+| `start-feature.sh`, `run-gates.sh` | spoke skill | Create `.specify/specs/<id>/`; run gates and record evidence |
+
+Hub and skill scripts need bash 4+, git and python3 with PyYAML (macOS: `brew install bash`).
+
 ## Versioning
 
 `sdd-factory-core` uses semver tags (`vX.Y.Z`), pinned in three places: the git tag, the hub's `.factory-version`,

@@ -22,7 +22,22 @@ written in the same `spec.md` format the factory enforces. Build order and miles
 A spec is **ready** when its acceptance criteria are testable, every `depends_on` entry is `implemented`,
 and its Open questions section is empty.
 
-## Using it today (M1)
+## Using it today (M2: local loop)
+
+```bash
+pip install pyyaml jsonschema          # bash 4+, git and python3 also required; gh for decompose
+scripts/init-product.sh demo --org my-org --version vX.Y.Z      # stamps product-demo-home/
+scripts/onboard-service.sh path/to/ping-service --product demo --org my-org --version vX.Y.Z
+cd product-demo-home
+./scripts/sync-workspace.sh            # clones workspace.yaml services into repos/, installs skills
+# ask your agent: "use draft-cross-repo-spec for <idea>", review, set status: ready-for-issues, then
+.agents/skills/decompose-to-issues/scripts/decompose.sh <feature-id>        # one issue per spoke
+./scripts/run-local-factory.sh <feature-id> <service> claude|codex|opencode # agent implements locally
+```
+
+`--from-worktree` stamps from an untagged checkout (development only).
+
+## Checking a repo (M1)
 
 ```bash
 pip install pyyaml jsonschema          # linter dependencies (bash 4+ and python3 also required)
@@ -38,5 +53,5 @@ scripts/check-factory-compliance.sh path/to/product-x-home      # or a service s
 ```bash
 sudo apt-get install bats shellcheck   # macOS: brew install bats-core shellcheck bash
 bats tests/
-shellcheck -x scripts/*.sh scripts/lib/*.sh templates/*/scripts/*.sh tests/helpers/*.sh
+shellcheck -x $(git ls-files '*.sh')
 ```

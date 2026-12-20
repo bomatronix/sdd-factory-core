@@ -13,3 +13,20 @@
 | 4 | Dirty hub tree | refuses | |
 
 ## Agent Execution Evidence
+
+### $ bats tests/skills.bats
+```
+ok 30 new-spec creates a draft spec folder that passes the linter
+ok 31 decompose refuses a draft spec, a dirty tree and unpushed commits
+ok 32 decompose with an unmet dependency opens blocked-dependency issues with both trailers and SHA links
+ok 33 decompose labels agent-ready when dependencies are implemented, and never duplicates
+ok 34 decompose --dry-run prints the plan and changes nothing
+ok 35 start-feature and run-gates record exact evidence, exit codes and attempts
+ok 36 skills are vendor-neutral, have frontmatter, and implement-sdd-issue stays under 8 KiB
+```
+exit: 0 (56 of 56 tests in the full suite passed, 2026-12-20)
+
+### $ shellcheck -x $(git ls-files '*.sh')
+```
+```
+exit: 0
