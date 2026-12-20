@@ -1,0 +1,13 @@
+# Managed by sdd-factory-core. Do not edit here; upgrades overwrite this file.
+name: verify-contracts
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  verify:
+    uses: {{ORG}}/sdd-factory-core/.github/workflows/verify-contracts.yml@{{FACTORY_VERSION}}
+    with:
+      factory_version: {{FACTORY_VERSION}}

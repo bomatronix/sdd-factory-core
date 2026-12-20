@@ -1,0 +1,6 @@
+# Service repositories for {{PRODUCT_NAME}}. Read by scripts/sync-workspace.sh.
+# Example entry:
+#   - name: billing-service
+#     url: https://github.com/{{ORG}}/billing-service.git
+#     branch: main
+services: []

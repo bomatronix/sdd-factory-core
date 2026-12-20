@@ -1,0 +1,12 @@
+# Local workspace of service spokes (populated by scripts/sync-workspace.sh)
+/repos/
+# Secrets
+.env
+.env.*
+# OS and editor temp files
+.DS_Store
+Thumbs.db
+*.swp
+*~
+.idea/
+.vscode/

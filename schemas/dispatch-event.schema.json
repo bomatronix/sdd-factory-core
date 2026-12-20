@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/bomatronix/sdd-factory-core/schemas/dispatch-event.schema.json",
+  "title": "Spoke-to-hub repository_dispatch event",
+  "description": "Body sent to POST /repos/{hub}/dispatches by spoke workflows (Gate E).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["event_type", "client_payload"],
+  "properties": {
+    "event_type": {"type": "string", "enum": ["spoke-pr-opened", "spoke-pr-merged", "spoke-escalated"]},
+    "client_payload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["feature_id", "repo", "pr_number", "pr_url", "hub_spec_sha"],
+      "properties": {
+        "feature_id": {"type": "string", "pattern": "^([0-9]{3}|[A-Z]{2,5}-[0-9]{3})-[a-z0-9]+(-[a-z0-9]+)*$"},
+        "repo": {"type": "string", "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"},
+        "pr_number": {"type": "integer", "minimum": 1},
+        "pr_url": {"type": "string", "format": "uri"},
+        "hub_spec_sha": {"type": "string", "pattern": "^[0-9a-f]{40}$"},
+        "reason": {"type": "string", "description": "Required in practice for spoke-escalated: why a human is needed."}
+      }
+    }
+  }
+}

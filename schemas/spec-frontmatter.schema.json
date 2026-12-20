@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/bomatronix/sdd-factory-core/schemas/spec-frontmatter.schema.json",
+  "title": "SDD spec.md frontmatter",
+  "description": "YAML frontmatter required at the top of every specs/<feature-id>/spec.md. See docs/conventions.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["feature_id", "status", "affected_repos", "depends_on", "max_agent_minutes", "max_ci_retries"],
+  "properties": {
+    "feature_id": {
+      "type": "string",
+      "pattern": "^([0-9]{3}|[A-Z]{2,5}-[0-9]{3})-[a-z0-9]+(-[a-z0-9]+)*$",
+      "description": "NNN-kebab-slug for product features (000 is reserved for factory smoke tests); PREFIX-NNN-kebab-slug for factory-internal specs."
+    },
+    "status": {
+      "type": "string",
+      "enum": ["draft", "verified", "ready-for-issues", "in-progress", "implemented", "needs-human"]
+    },
+    "affected_repos": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {"type": "string", "minLength": 1}
+    },
+    "depends_on": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {"type": "string", "pattern": "^([0-9]{3}|[A-Z]{2,5}-[0-9]{3})-[a-z0-9]+(-[a-z0-9]+)*$"}
+    },
+    "max_agent_minutes": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1440,
+      "description": "Runner-neutral wall-clock cap for one agent run on one spoke issue."
+    },
+    "max_acu_budget": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "description": "Optional. Devin-only Agent Compute Unit cap; ignored by other runners."
+    },
+    "max_ci_retries": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 10,
+      "description": "Failed CLI-gate or CI attempts allowed before escalation to needs-human."
+    },
+    "milestone": {"type": "string", "description": "Optional planning label."},
+    "owner": {"type": "string", "description": "Optional accountable human (GitHub login)."}
+  }
+}

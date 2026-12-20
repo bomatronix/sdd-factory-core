@@ -1,0 +1,17 @@
+# Managed by sdd-factory-core. Do not edit here; upgrades overwrite this file.
+name: agent-dispatch
+on:
+  issues:
+    types: [labeled]
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+jobs:
+  dispatch:
+    if: github.event.label.name == 'agent-ready'
+    uses: {{ORG}}/sdd-factory-core/.github/workflows/dispatch-agent.yml@{{FACTORY_VERSION}}
+    with:
+      runner: ${{ vars.AGENT_RUNNER || 'claude-code' }}
+      issue_number: ${{ github.event.issue.number }}
+    secrets: inherit

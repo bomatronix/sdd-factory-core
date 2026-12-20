@@ -1,9 +1,10 @@
 ---
 feature_id: SF-001-factory-conventions
-status: draft
+status: in-progress
 affected_repos: [sdd-factory-core]
 depends_on: []
 max_acu_budget: 15
+max_agent_minutes: 60
 max_ci_retries: 3
 milestone: M1
 ---
@@ -41,6 +42,10 @@ Out: the templates themselves (SF-002, SF-003), the linter (SF-004).
 4. The trailer format has a reference regex, and the same regex is reused verbatim by SF-010 Gate A.
 5. ADR 002 records the chosen auth model and the exact secret names used by SF-009, SF-010, SF-012.
 
+## Decisions
+- Cross-repo auth: GitHub App (ADR 002, accepted 2026-12-16 by rakesh).
+- Budget: runner-neutral `max_agent_minutes` is required; `max_acu_budget` stays as an optional Devin-only field (decided 2026-12-16).
+- Feature IDs: `NNN-slug` for products, `PREFIX-NNN-slug` for factory-internal specs.
+
 ## Open questions
-- GitHub App or fine-grained PATs for cross-repo reads and dispatches? (Recommended: GitHub App.)
-- Is `max_acu_budget` Devin-specific, or should it be renamed to a runner-neutral `max_agent_budget`?
+None.
