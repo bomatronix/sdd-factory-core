@@ -1,6 +1,6 @@
 ---
 feature_id: SF-011-blind-semantic-reviewer
-status: draft
+status: in-progress
 affected_repos: [sdd-factory-core]
 depends_on: [SF-010-pr-gates-a-to-c]
 max_acu_budget: 20
@@ -31,4 +31,20 @@ Out: auto-fixing findings.
 5. Output that fails the JSON schema is retried once, then the gate fails with "reviewer output invalid".
 
 ## Open questions
-- Which model and API key for the reviewer? Proposed: Anthropic API, current Sonnet-class model for cost, Opus-class for large diffs.
+- _Resolved 2026-12-21 (Rakesh):_ the reviewer runs on Claude through the spoke's existing
+  `CLAUDE_CODE_OAUTH_TOKEN` (subscription), model `claude-sonnet-5-5`; no new secret. `ANTHROPIC_API_KEY` also works.
+  Override per spoke with repository variable `REVIEWER_MODEL`.
+
+## Decisions
+- Blind by construction: `scripts/lib/review.py assemble` builds the only input from a fixed list (prompt, global
+  and local constitutions, hub spec and contracts at Hub-Spec-SHA, spoke plan.md and validation.md, merge-base
+  diff). The reviewer is `claude -p` with `--tools ""` from an empty folder, so it cannot read anything else.
+- Output schema `schemas/blind-review.schema.json`; `--json-schema` asks Claude for it, and `parse` also accepts a
+  fenced or bare JSON reply. Invalid output is retried once, then the gate fails "reviewer output invalid".
+- Any `blocker` finding fails Gate D (an `approve` verdict with a blocker is treated as incoherent, not a pass).
+- The review is posted as a COMMENT review with inline comments; pass/fail comes from the Gate D check, not a
+  "changes requested" review state, so an old review never blocks a fixed PR. If GitHub refuses an inline comment
+  (line outside the diff), the summary is posted alone.
+- Size limit: input over 300 000 bytes (`REVIEWER_MAX_BYTES`) is not sent; Gate D passes with a warning and a review
+  saying a human must review. No token cap beyond that in v1.
+- Gate D needs Gates A to C to pass first; Gate E counts a failed Gate D like any other gate.

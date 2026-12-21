@@ -45,7 +45,7 @@ Reusable workflows that hubs and spokes call at their pinned tag (the stamped ca
 | --- | --- | --- |
 | `verify-contracts.yml` | hub, every push and PR | Compliance linter, contract lint (Redocly, JSON Schema, buf), contract lock |
 | `dispatch-agent.yml` | spoke, issue labelled `agent-ready` | Gate A on the issue, one Claude Code or Codex run in CI mode, then a PR or a posted blocker |
-| `verify-spoke-pr.yml` | spoke, every PR | Gate A traceability, Gate B test tampering, Gate C contract conformance, CLI gates re-run, Gate E retry cap; tells the hub when a PR opens, merges or is escalated |
+| `verify-spoke-pr.yml` | spoke, every PR | Gate A traceability, Gate B test tampering, Gate C contract conformance, CLI gates re-run, Gate D blind AI review, Gate E retry cap; tells the hub when a PR opens, merges or is escalated |
 | `sync-spoke-status.yml` | hub, `repository_dispatch` from spokes | Updates the spec's status and "Spoke status" table; when a feature is implemented, promotes unblocked `blocked-dependency` issues to `agent-ready` |
 
 One-time setup per product:
@@ -53,7 +53,8 @@ One-time setup per product:
 1. Create a GitHub App (Contents, Issues, Pull requests: read and write; no webhook) and install it on the hub and
    every spoke. Add secrets `FACTORY_APP_ID` and `FACTORY_APP_PRIVATE_KEY` to each spoke (and the hub).
 2. In each spoke add `CLAUDE_CODE_OAUTH_TOKEN` (`claude setup-token`) or `ANTHROPIC_API_KEY`, or `OPENAI_API_KEY`
-   with repository variable `AGENT_RUNNER=codex`.
+   with repository variable `AGENT_RUNNER=codex`. Gate D's blind reviewer always uses the Claude secret (optional
+   variable `REVIEWER_MODEL`, default `claude-sonnet-5-5`).
 3. In each spoke set repository variable `FACTORY_SETUP_COMMAND` (e.g. `pip install -e '.[dev]'`) and add a
    ```` ```contract-export ```` block to `.specify/memory/constitution.md` that prints the service's OpenAPI.
 4. Add the same App secrets to the hub, so `sync-spoke-status.yml` can push status commits and relabel spoke issues.

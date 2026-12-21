@@ -145,6 +145,7 @@ Hub-Spec-SHA: <sha>
 | `agent-handover.sh` | core (run by `dispatch-agent.yml`) | Turns a finished CI agent run into one outcome: PR, posted blocker, or `needs-human` |
 | `gates/traceability.sh` | core | Gate A: trailers on an issue or PR, branch name, `.specify` files and evidence |
 | `gates/test-tamper.sh`, `gates/contract-conformance.sh`, `gates/rerun-cli-gates.sh` | core (run by `verify-spoke-pr.yml`) | Gate B, Gate C, and the CLI gates re-run against the evidence |
+| `gates/blind-review.sh`, `gates/post-review.sh` | core (run by `verify-spoke-pr.yml`) | Gate D: blind review of the diff against the pinned sources only (`prompts/blind-review.md`, `schemas/blind-review.schema.json`), posted as a PR review |
 | `sync-status.sh` | core (run by `sync-spoke-status.yml`) | Applies one spoke event to the hub spec, commits and pushes (re-applies on a race), promotes unblocked issues |
 | `onboard-service.sh` | core | Adds the spoke layout to a service repo without overwriting its files |
 | `sync-workspace.sh` | hub | Clones/fast-forwards spokes into `repos/`, installs skills, reports version drift |

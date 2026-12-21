@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/bomatronix/sdd-factory-core/schemas/blind-review.schema.json",
+  "title": "Gate D blind review result",
+  "description": "What the blind reviewer must return (SF-011). Any blocker finding fails Gate D.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["verdict", "summary", "findings", "coverage"],
+  "properties": {
+    "verdict": {"type": "string", "enum": ["approve", "request_changes"]},
+    "summary": {"type": "string", "minLength": 1},
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["file", "line", "severity", "rule", "explanation"],
+        "properties": {
+          "file": {"type": "string"},
+          "line": {"type": ["integer", "null"], "minimum": 1},
+          "severity": {"type": "string", "enum": ["blocker", "major", "minor"]},
+          "rule": {"type": "string", "minLength": 1, "description": "The source and rule violated, e.g. contracts/factory-ping.openapi.yaml or constitution.md 'PII'."},
+          "explanation": {"type": "string", "minLength": 1}
+        }
+      }
+    },
+    "coverage": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["criterion", "met", "evidence"],
+        "properties": {
+          "criterion": {"type": "string"},
+          "met": {"type": "boolean"},
+          "evidence": {"type": "string"}
+        }
+      }
+    }
+  }
+}
