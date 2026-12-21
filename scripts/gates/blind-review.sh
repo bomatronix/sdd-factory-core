@@ -56,14 +56,21 @@ review_once() {  # review_once N
     local empty; empty="$(mktemp -d)"
     (cd "$empty" && claude -p --model "${REVIEWER_MODEL:-claude-sonnet-5-5}" --tools "" --output-format json \
       --json-schema "$(cat "$CORE_DIR/schemas/blind-review.schema.json")" --no-session-persistence \
-      --strict-mcp-config < "$out/input.md") > "$out/raw-$1.json" || true
+      --strict-mcp-config < "$out/input.md") > "$out/raw-$1.json" 2> "$out/stderr-$1.txt" || true
+    [[ -s "$out/raw-$1.json" ]] || cat "$out/stderr-$1.txt" > "$out/raw-$1.json"
   fi
-  python3 -I "$HELPER" parse "$out/raw-$1.json" "$out/review.json"
+  python3 -I "$HELPER" parse "$out/raw-$1.json" "$out/review.json" | tee "$out/parse-$1.txt"
+  [[ "$(head -n1 "$out/parse-$1.txt")" == valid ]]
 }
 
 if ! review_once 1 && ! review_once 2; then
   echo invalid > "$out/outcome"
-  printf '## Gate D blind review: reviewer output invalid\n\nThe reviewer did not return a valid review twice. Re-run the gates, or a human reviews this PR.\n' > "$out/review.md"
+  {
+    printf '## Gate D blind review: reviewer output invalid\n\nThe reviewer did not return a valid review twice. Re-run the gates, or a human reviews this PR.\n\n'
+    # shellcheck disable=SC2016 # Markdown code fences, not expansions
+    printf '<details><summary>Diagnostics (last attempt)</summary>\n\n```\n%s\n\nraw output, first 1500 bytes:\n%s\n```\n</details>\n' \
+      "$(cat "$out/parse-2.txt" 2>/dev/null)" "$(head -c 1500 "$out/raw-2.json" 2>/dev/null | tr -d '`')"
+  } > "$out/review.md"
   echo '[]' > "$out/comments.json"
   report FAIL "reviewer output invalid (failed the schema twice)"
   exit 4
