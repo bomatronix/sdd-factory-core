@@ -7,8 +7,8 @@
 ## Scenarios
 | # | Scenario | Expected | Result |
 | --- | --- | --- | --- |
-| 1 | Clean PR | approve | bats 2 (fake reviewer); live check on the pilot after release |
-| 2 | Undocumented endpoint | blocker finding | bats 3 (gate fails, inline comment cites the contract); live check after release |
+| 1 | Clean PR | approve | bats 2 (fake reviewer). Live: not proven yet; the only live clean case was an empty diff, now skipped by design. Next real feature PR on the pilot |
+| 2 | Undocumented endpoint | blocker finding | **Live pass** 2026-12-21 on ping-service PR #3 (fix branch): blocker on `src/ping_service/main.py:31` citing `contracts/factory-ping.openapi.yaml`, plus a major for the bare-dict response (local constitution); Gate E then escalated with `needs-human` |
 | 3 | PII in logs | constitution finding | prompt rule only; live check after release |
 
 ## Agent Execution Evidence

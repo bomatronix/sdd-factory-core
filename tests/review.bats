@@ -98,6 +98,18 @@ BLOCK='{"verdict":"request_changes","summary":"Adds an undocumented endpoint.","
   [ ! -f "$T/called" ] && [ ! -f "$O/input.md" ]
 }
 
+@test "an empty diff passes without calling the reviewer" {
+  export REVIEWER_CMD="touch $T/called"
+  run "$CORE/scripts/gates/blind-review.sh" "$FID" "$H" "$S" "$HEAD" "$HEAD" --out "$O"
+  [ "$status" -eq 0 ]
+  [ "$(cat "$O/outcome")" = empty ]
+  [ ! -f "$T/called" ]
+}
+
+@test "the schema handed to claude has no draft 2020-12 meta-schema key" {
+  grep -q "del(.\"\$schema\", .\"\$id\")" "$CORE/scripts/gates/blind-review.sh"
+}
+
 @test "parse explains a claude error envelope" {
   echo '{"type":"result","subtype":"error_max_turns","is_error":true,"result":"","num_turns":1}' > "$T/raw.json"
   run python3 -I "$CORE/scripts/lib/review.py" parse "$T/raw.json" "$T/review.json"

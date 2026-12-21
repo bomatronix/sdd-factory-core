@@ -5,16 +5,17 @@
 #
 # HUB_DIR is a checkout of the hub at Hub-Spec-SHA; BASE..HEAD is the PR range in SPOKE_DIR. Writes to DIR:
 # input.md (what the reviewer saw), raw-*.json, review.json, review.md, comments.json and `outcome` (pass, fail,
-# too-large or invalid). The reviewer is `claude -p` with no tools, run from an empty folder, model
-# $REVIEWER_MODEL (default claude-sonnet-5-5); $REVIEWER_CMD replaces the whole command (reads the input on stdin).
+# empty, too-large or invalid). An empty diff is not sent to the reviewer. The reviewer is `claude -p` with no
+# tools, run from an empty folder, model $REVIEWER_MODEL (default claude-sonnet-5-5); $REVIEWER_CMD replaces the
+# whole command (reads the input on stdin).
 # The schema goes to claude without its $schema/$id keys: the CLI's validator rejects the draft 2020-12 meta-schema.
 # Output that fails schemas/blind-review.schema.json is retried once.
-# Exit codes: 0 pass or too large for review (warning), 1 blocker findings, 2 usage error, 4 reviewer output invalid.
+# Exit codes: 0 pass, empty, or too large for review (warning), 1 blocker findings, 2 usage error, 4 reviewer output invalid.
 set -euo pipefail
 
 CORE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 HELPER="$CORE_DIR/scripts/lib/review.py"
-usage() { sed -n '2,12p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,13p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 report() {  # report LEVEL MESSAGE
   if [[ "${GITHUB_ACTIONS:-}" == true && "$1" != PASS ]]; then
     local cmd=error; [[ "$1" == WARN ]] && cmd=warning
@@ -40,6 +41,13 @@ mkdir -p "$out"
 out="$(cd "$out" && pwd)"
 
 git -C "$spoke" diff "$base...$head" > "$out/diff.patch"
+if [[ ! -s "$out/diff.patch" ]]; then
+  echo empty > "$out/outcome"
+  printf '## Gate D blind review: nothing to review\n\nThe PR has no changes against its merge base.\n' > "$out/review.md"
+  echo '[]' > "$out/comments.json"
+  report PASS "empty diff, nothing to review"
+  exit 0
+fi
 sizes="$(python3 -I "$HELPER" assemble "$fid" "$hub" "$spoke" "$out/diff.patch" "$out/input.md" "${REVIEWER_MAX_BYTES:-300000}")"
 if grep -q '^too_large=true' <<<"$sizes"; then
   echo too-large > "$out/outcome"
