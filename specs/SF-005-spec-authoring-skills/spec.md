@@ -1,6 +1,6 @@
 ---
 feature_id: SF-005-spec-authoring-skills
-status: draft
+status: in-progress
 affected_repos: [sdd-factory-core]
 depends_on: [SF-001-factory-conventions]
 max_acu_budget: 20
@@ -26,5 +26,13 @@ Out: implementation in spokes (SF-006).
 3. Running `decompose-to-issues` twice creates no duplicates.
 4. It refuses on a dirty or unpushed hub tree with a clear message.
 
+## Decisions
+- The mechanical part lives in scripts next to each skill (`new-spec.sh`, `decompose.sh`) so results are
+  deterministic and testable; the SKILL.md tells the agent when to run them and what to check.
+- No hub-side epic issue yet (open question parked): the spec's `status` plus the spoke issues are enough until
+  SF-012 status sync exists. Revisit with SF-012.
+- `decompose.sh` fast-forwards to upstream and refuses dirty or unpushed trees, so `Hub-Spec-SHA` is always fetchable.
+- `redocly lint` runs from the skill when `npx` is available; CI contract linting is SF-008.
+
 ## Open questions
-- Should `decompose-to-issues` also open a hub-side tracking issue (feature epic) that links all spoke issues?
+None.

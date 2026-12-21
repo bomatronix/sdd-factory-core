@@ -1,6 +1,6 @@
 ---
 feature_id: SF-007-workspace-and-local-runner
-status: draft
+status: in-progress
 affected_repos: [sdd-factory-core]
 depends_on: [SF-002-product-home-template, SF-003-service-spoke-template, SF-006-implement-sdd-issue-skill]
 max_acu_budget: 25
@@ -29,5 +29,16 @@ Out: cloud dispatch (SF-009), upgrade logic (SF-013).
 5. Unknown agent name → exit 2 with the list of supported agents.
 6. All scripts `shellcheck` clean and support `--help`.
 
+## Decisions
+- Cursor: open the spoke and run the skill by hand (no headless adapter). Any other CLI works through
+  `FACTORY_AGENT_CMD`.
+- Adapters checked against current docs (2026-12-20): `claude -p --permission-mode acceptEdits --allowedTools Bash
+  --add-dir <hub>`, `codex exec --sandbox workspace-write --cd <spoke>` (`--full-auto` is retired),
+  `opencode run --auto`.
+- `workspace.yaml` is read with PyYAML (already a linter dependency) instead of `yq`.
+- Added `scripts/onboard-service.sh` (Prompt 3 part A) and shared `scripts/lib/stamp.sh`; spokes no longer carry a
+  copy of the skill in `templates/`, it is copied from `skills/` at stamp time.
+- `max_agent_minutes` is enforced with `timeout`/`gtimeout` when present.
+
 ## Open questions
-- Cursor has no stable headless CLI in the course scope; keep it as "open the repo and run the skill by hand"?
+None.

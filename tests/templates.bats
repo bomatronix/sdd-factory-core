@@ -47,9 +47,11 @@ setup() {
   [ "$status" -eq 0 ] || { echo "$output" | grep FAIL; false; }
 }
 
-@test "spoke template's skill copy matches skills/implement-sdd-issue" {
-  cmp "$CORE/skills/implement-sdd-issue/SKILL.md" \
-      "$CORE/templates/service-spoke/.agents/skills/implement-sdd-issue/SKILL.md"
+@test "stamped spoke gets the whole implement-sdd-issue skill in both skill folders" {
+  d="$BATS_TEST_TMPDIR/spoke"
+  "$CORE/tests/helpers/stamp.sh" spoke "$d" demo acme v1.0.0 ping-service
+  diff -r "$CORE/skills/implement-sdd-issue" "$d/.agents/skills/implement-sdd-issue"
+  diff -r "$CORE/skills/implement-sdd-issue" "$d/.claude/skills/implement-sdd-issue"
 }
 
 @test "cli-gates extraction prints only the commands" {

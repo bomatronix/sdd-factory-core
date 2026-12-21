@@ -1,6 +1,6 @@
 ---
 feature_id: SF-006-implement-sdd-issue-skill
-status: draft
+status: in-progress
 affected_repos: [sdd-factory-core]
 depends_on: [SF-001-factory-conventions, SF-003-service-spoke-template]
 max_acu_budget: 25
@@ -31,5 +31,11 @@ Out: runner plumbing (SF-007, SF-009).
 3. Given an existing test asserting a value, the run does not modify that assertion (checked by SF-010 Gate B on the result).
 4. The skill text is under 8 KiB and uses no vendor-specific tool names.
 
+## Decisions
+- Local mode writes the blocker to `.specify/specs/<id>/BLOCKED.md` (committed); remote mode comments on the issue
+  and adds `needs-human`. Format in `docs/conventions.md`.
+- Evidence is produced by `scripts/run-gates.sh`, not typed by the agent; attempts are rows in `tasks.md`.
+- `scripts/start-feature.sh` creates the three `.specify` files with both trailers filled in.
+
 ## Open questions
-- In local mode, should the blocker be written to a file (`.specify/specs/<id>/BLOCKED.md`) instead of an issue comment?
+None.
