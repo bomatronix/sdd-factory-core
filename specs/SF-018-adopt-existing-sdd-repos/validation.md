@@ -2,15 +2,15 @@
 
 ## CLI gates
 - `bats tests/adopt.bats`
-- `scripts/check-factory-compliance.sh` on the adopted fixture hub and spoke
+- `scripts/check-factory-compliance.sh` on the adopted fixture hub and every fixture spoke
 
 ## Scenarios
 | # | Scenario | Expected | Result |
 | --- | --- | --- | --- |
-| 1 | Adopt Spec Kit fixture | existing files intact, spoke compliant after skill | |
-| 2 | Lift specs | hub specs with frontmatter + Source line, hub compliant | |
-| 3 | Dry run | change list, no writes | |
-| 4 | Run twice | no-op | |
-| 5 | No specs found | plain spoke + message | |
+| 1 | Inventory of 3 fixture repos | every spec-like source listed with repo, path, commit | |
+| 2 | Cross-repo feature | one proposed feature, both repos in affected_repos, contract from the API file | |
+| 3 | Conflicting sources | conflict reported in the proposal | |
+| 4 | Apply | existing files intact, Source lines, linter green everywhere | |
+| 5 | Run twice | no-op | |
 
 ## Agent Execution Evidence

@@ -2,57 +2,66 @@
 feature_id: SF-018-adopt-existing-sdd-repos
 status: draft
 affected_repos: [sdd-factory-core]
-depends_on: [SF-003-service-spoke-template, SF-004-compliance-linter, SF-005-spec-authoring-skills]
-max_agent_minutes: 60
+depends_on: [SF-003-service-spoke-template, SF-004-compliance-linter, SF-005-spec-authoring-skills, SF-007-workspace-and-local-runner]
+max_agent_minutes: 90
 max_ci_retries: 3
 milestone: M5
 ---
-# SF-018 Adopt existing SDD and Spec Kit repos
+# SF-018 Adopt existing repos and their specs into a product
 
 ## Intent
-Bring a service repo that already does spec-driven development (GitHub Spec Kit, or hand-written specs) into a
-product without losing its history: it becomes a spoke, its feature specs become hub specs, and its code is left
-alone. Today `onboard-service.sh` refuses such repos because the template would overwrite files they already have.
-Asked for by Rakesh (2026-12-16: "migration from different pattern to this pattern like pure sdd to factory");
-added to M5 on 2026-12-21. Separate from SF-013, which moves factory repos between factory versions.
+Bring an existing product, made of several service repos that already have specs in many shapes and places, into
+the factory without losing anything. The repos are looked at **together**, because one repo alone does not show the
+whole product: a feature often spans services, and its spec may be split across repos, folders and formats. The
+result is a hub whose specs describe the product as it is, every service onboarded as a spoke, and no code changed.
+Asked for by Rakesh (2026-12-16: "migration from different pattern to this pattern like pure sdd to factory";
+2026-12-21: "multiple repos that may need to be looked at at once ... spec might be in different shapes and all
+over the place"). Added to M5 on 2026-12-21. Separate from SF-013, which moves factory repos between factory
+versions.
 
 ## Scope
 In:
-- `scripts/adopt-service.sh <service-dir> --product NAME --hub HUB_DIR [--org ORG] [--version vX.Y.Z] [--dry-run]`:
-  detects the repo's layout, adds the spoke files the repo lacks, and merges where it has its own: an existing
-  `.specify/memory/constitution.md` keeps its text and gains the factory sections (inheritance header, `cli-gates`
-  and `contract-export` blocks) as empty placeholders; existing `AGENTS.md` / `CLAUDE.md` content is kept below the
-  factory router. Prints every file it adds, merges or leaves alone; `--dry-run` changes nothing.
-- Spec lift: each feature spec found in the repo is copied into `HUB_DIR/specs/<feature-id>/` as a hub spec with the
-  factory frontmatter, `affected_repos: [<service>]`, the original text kept, and a `Source:` line pointing at the
-  original file and commit. Contracts found next to a spec go to its `contracts/`. The original files stay in the
-  spoke.
-- `skills/adopt-sdd-repo/SKILL.md`: the AI half. Maps each lifted spec's sections onto the hub template headings
-  without deleting content, fills the spoke constitution placeholders by asking the human (stack, CLI gates, how to
-  export the OpenAPI), and records anything it cannot map as an open question in that spec. Finishes only when the
-  compliance linter passes on the hub and the spoke.
-- Detection for at least: Spec Kit layout (`.specify/` plus feature folders with `spec.md`, `plan.md`, `tasks.md`) and
-  a plain `specs/` or `docs/specs/` folder of Markdown specs.
+- **1. Inventory (script, deterministic).** `scripts/adopt-inventory.sh --hub HUB_DIR` reads the service repos from
+  the hub's `workspace.yaml` (cloned under `repos/` by `sync-workspace.sh`) and lists every spec-like source in all
+  of them: Spec Kit folders, `specs/` or `docs/` Markdown, ADRs, design docs, README sections, API definitions
+  (OpenAPI, protobuf, JSON Schema, GraphQL) and test names that read as acceptance criteria. Output:
+  `adoption/inventory.yaml` in the hub (repo, path, commit, kind, title, size) plus a readable summary. Shape is a
+  hint, not a requirement: anything Markdown under a spec-ish path is listed with kind `unknown` rather than skipped.
+- **2. Synthesis (skill, AI).** `skills/adopt-sdd-repos/SKILL.md` reads the inventory across all repos at once and
+  writes `adoption/proposal.md` in the hub: the product's features, each with the sources it came from (any repo,
+  any format), the services it touches (`affected_repos`), the API definitions that become its contracts, and the
+  conflicts it found (two sources disagreeing, a contract used by one service but owned by another, duplicate
+  specs). It also proposes the global constitution content it can see (shared API and auth rules) and each
+  spoke's local constitution (stack, CLI gates found in CI config). Nothing is written to the hub specs yet; every
+  uncertainty is an open question in the proposal.
+- **3. Human review.** The human edits or approves `adoption/proposal.md`. Merging, splitting and renaming
+  features happens here.
+- **4. Apply (script + skill).** From the approved proposal: hub `specs/<feature-id>/` folders with factory
+  frontmatter, the source text kept and a `Source:` line per source (repo, path, commit); contracts copied from the
+  services' API definitions into `contracts/`; each service onboarded as a spoke with merge-safe rules (files it
+  already has are kept, factory sections are appended, never replaced). Finishes only when the compliance linter
+  passes on the hub and every spoke.
+- Works for repos with no specs at all: their features are inferred from code, API definitions and tests, marked as
+  inferred, and always left as open questions for a human.
 - README section and a migration-guide note.
-Out: rewriting or moving the service's code; converting tests; multi-service specs split across several adopted
-repos (each repo is adopted on its own); importing open issues or PRs.
+Out: changing service code or tests; importing open issues or PRs; adopting more than one product at a time.
 
 ## Acceptance criteria
-1. Adopting a fixture Spec Kit repo leaves every pre-existing file's content intact (`git diff` shows only
-   additions and the merged sections), and the spoke passes `check-factory-compliance.sh` once the skill has filled
-   the placeholders.
-2. Each fixture feature spec appears in the hub as `specs/<feature-id>/spec.md` with valid factory frontmatter, the
-   original text, and a `Source:` line naming the file and commit; the hub passes the linter.
-3. `--dry-run` prints the full change list and leaves both repos unchanged.
-4. Running the adoption twice is a no-op.
-5. A repo with no recognisable specs is onboarded as a plain spoke with a message saying no specs were found.
+1. On a fixture product of three repos (one Spec Kit, one with ad hoc `docs/` specs, one with only an OpenAPI file
+   and code), the inventory lists every spec-like source in all three, with repo, path and commit.
+2. A feature whose spec text lives in one repo and whose API definition lives in another comes out of synthesis as
+   one proposed feature with `affected_repos` naming both, and its contract taken from the API definition.
+3. A deliberate conflict in the fixture (two repos describing the same endpoint differently) is reported in the
+   proposal, not silently resolved.
+4. After apply, every pre-existing file in every service repo is unchanged apart from appended factory sections, the
+   hub specs carry `Source:` lines for every source used, and the linter passes on the hub and all spokes.
+5. Running inventory and apply twice on an unchanged product is a no-op.
 
 ## Open questions
-- Which real repo should be the pilot for adoption? A fixture is enough for the tests, but a real Spec Kit or
-  hand-written-spec repo would show what the detection misses.
-- What `status` should a lifted spec get when its code already exists: `implemented`, or `draft` until a human
-  confirms the code matches the spec?
-- Feature IDs: keep the repo's own numbering (Spec Kit uses `NNN-name`, which already fits the factory pattern) or
-  renumber to avoid clashes with existing hub specs?
-- Spec Kit's current folder layout must be checked against its latest release when this is built (it has changed
-  between versions).
+- Which real product (set of repos) should be the pilot? The fixtures cover the tests, but a real product shows what
+  the inventory and synthesis miss.
+- What `status` should an adopted spec get when its code already exists: `implemented`, or `draft` until a human
+  confirms the code matches it?
+- Feature IDs: keep a repo's own numbering where it has one, or number all adopted features fresh in the hub?
+- Should inventory also read sources outside git (Confluence, Notion, Jira)? Proposed: not in v1; the human pastes
+  or exports them into a repo folder first.
