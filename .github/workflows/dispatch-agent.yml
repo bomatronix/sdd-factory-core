@@ -1,0 +1,254 @@
+# Reusable workflow (SF-009). Service spokes call it when an issue is labelled agent-ready:
+#   uses: <ORG>/sdd-factory-core/.github/workflows/dispatch-agent.yml@vX.Y.Z
+# One issue -> at most one agent run. The agent works in CI mode: it commits on feat/<feature-id> or writes
+# BLOCKED.md and never touches GitHub itself. scripts/agent-handover.sh then pushes and opens the PR, or posts
+# the blocker, with a token from the factory GitHub App (so the PR triggers the spoke's PR gates).
+#
+# Spoke secrets: FACTORY_APP_ID + FACTORY_APP_PRIVATE_KEY (factory GitHub App, installed on hub and spoke),
+# and CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY (claude-code) / OPENAI_API_KEY (codex).
+name: dispatch-agent
+on:
+  workflow_call:
+    inputs:
+      runner:
+        description: claude-code or codex
+        type: string
+        required: false
+        default: claude-code
+      issue_number:
+        type: number
+        required: true
+      setup_command:
+        description: Shell command that installs the spoke's dependencies before the agent starts.
+        type: string
+        required: false
+        default: ""
+      factory_repo:
+        description: owner/name of the factory repo. Default <caller owner>/sdd-factory-core.
+        type: string
+        required: false
+        default: ""
+permissions:
+  contents: read
+  issues: write
+concurrency:
+  group: dispatch-agent-${{ github.repository }}-${{ inputs.issue_number }}
+  cancel-in-progress: false
+jobs:
+  guard:
+    name: Guard (runner, traceability, no duplicate run)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.dedupe.outputs.run }}
+      feature_id: ${{ steps.trace.outputs.feature_id }}
+      hub_sha: ${{ steps.trace.outputs.hub_sha }}
+      hub_repo: ${{ steps.hub.outputs.repo }}
+      hub_name: ${{ steps.hub.outputs.name }}
+      factory_repo: ${{ steps.core.outputs.repo }}
+      factory_version: ${{ steps.core.outputs.version }}
+    steps:
+      - name: Check runner
+        env:
+          RUNNER: ${{ inputs.runner }}
+        run: |
+          case "$RUNNER" in
+            claude-code|codex) echo "runner: $RUNNER" ;;
+            *) echo "::error title=dispatch-agent::unsupported runner '$RUNNER' (supported: claude-code, codex)"; exit 1 ;;
+          esac
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: spoke
+          persist-credentials: false
+      - id: core
+        env:
+          REPO_IN: ${{ inputs.factory_repo }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          echo "repo=${REPO_IN:-$OWNER/sdd-factory-core}" >> "$GITHUB_OUTPUT"
+          echo "version=$(tr -d '[:space:]' < spoke/.factory-version)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ steps.core.outputs.repo }}
+          ref: ${{ steps.core.outputs.version }}
+          path: factory-core
+          persist-credentials: false
+      - name: Gate A on the issue body
+        id: trace
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ inputs.issue_number }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE" --jq '.body // ""' > body.md
+          if factory-core/scripts/gates/traceability.sh issue body.md > trace.out; then
+            cat trace.out >> "$GITHUB_OUTPUT"
+          else
+            cat trace.out
+            { echo "## Agent not started"; echo; echo "This issue is not traceable to a hub spec, so no agent run was started:"; echo;
+              sed -e 's/^::error title=Gate A traceability:://' -e 's/^FAIL /- /' -e 's/^\([^-]\)/- \1/' trace.out; echo;
+              echo "Fix the issue body (see the agent-task template), then remove and re-add \`agent-ready\`."; } > comment.md
+            gh issue comment "$ISSUE" --repo "$GITHUB_REPOSITORY" --body-file comment.md
+            exit 1
+          fi
+      - name: Find the hub and the time budget
+        id: hub
+        env:
+          HUB_VAR: ${{ vars.FACTORY_HUB_REPO }}
+        run: |
+          # The Spec link decompose-to-issues writes: https://github.com/<owner>/<hub>/blob/<sha>/specs/<id>/spec.md
+          repo="$(tr -d '\r' < body.md | sed -n 's#^Spec: https://github.com/\([^/]*/[^/]*\)/blob/.*#\1#p' | head -n1)"
+          repo="${repo:-$HUB_VAR}"
+          [[ -n "$repo" ]] || { echo "::error::no 'Spec: https://github.com/<owner>/<hub>/blob/...' line and no FACTORY_HUB_REPO variable"; exit 1; }
+          { echo "repo=$repo"; echo "name=${repo#*/}"; } >> "$GITHUB_OUTPUT"
+      - name: Skip if a run, PR or blocker already exists
+        id: dedupe
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ inputs.issue_number }}
+          FID: ${{ steps.trace.outputs.feature_id }}
+        run: |
+          run=true
+          labels="$(gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE" --jq '[.labels[].name] | join(",")')"
+          if [[ ",$labels," != *",agent-ready,"* ]]; then echo "agent-ready was removed; skipping"; run=false; fi
+          if [[ ",$labels," == *",needs-human,"* ]]; then echo "issue has needs-human; a human must clear it first"; run=false; fi
+          prs="$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&head=$GITHUB_REPOSITORY_OWNER:feat/$FID" --jq 'length')"
+          if ((prs > 0)); then echo "an open PR from feat/$FID already exists; skipping"; run=false; fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+      - name: Post the run link
+        if: steps.dedupe.outputs.run == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ inputs.issue_number }}
+          RUNNER: ${{ inputs.runner }}
+        run: |
+          url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          gh issue comment "$ISSUE" --repo "$GITHUB_REPOSITORY" \
+            --body "<!-- factory-dispatch run=$GITHUB_RUN_ID --> Agent run started with \`$RUNNER\`: $url"
+
+  agent:
+    name: Agent run (${{ inputs.runner }})
+    needs: guard
+    if: needs.guard.outputs.run == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      FID: ${{ needs.guard.outputs.feature_id }}
+      HUB_SHA: ${{ needs.guard.outputs.hub_sha }}
+      HUB_REPO: ${{ needs.guard.outputs.hub_repo }}
+      ISSUE: ${{ inputs.issue_number }}
+      FACTORY_MODE: ci
+      FEATURE_ID: ${{ needs.guard.outputs.feature_id }}
+      HUB_SPEC_SHA: ${{ needs.guard.outputs.hub_sha }}
+    steps:
+      - name: Token to read the hub
+        id: hub_token
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          app-id: ${{ secrets.FACTORY_APP_ID }}
+          private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ needs.guard.outputs.hub_name }}
+          permission-contents: read
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ needs.guard.outputs.hub_repo }}
+          ref: ${{ needs.guard.outputs.hub_sha }}
+          token: ${{ steps.hub_token.outputs.token }}
+          path: .factory-hub
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ needs.guard.outputs.factory_repo }}
+          ref: ${{ needs.guard.outputs.factory_version }}
+          path: .factory-core
+          persist-credentials: false
+      - name: Prepare the workspace
+        id: prep
+        env:
+          SETUP: ${{ inputs.setup_command }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          printf '.factory-hub/\n.factory-core/\n.factory-prompt.md\n' >> .git/info/exclude
+          git config user.name "sdd-factory agent"
+          git config user.email "sdd-factory-agent@users.noreply.github.com"
+          minutes="$(python3 - <<'EOF'
+          import os, re
+          p = f".factory-hub/specs/{os.environ['FID']}/spec.md"
+          text = open(p, encoding="utf-8").read()
+          m = re.search(r"^max_agent_minutes:\s*(\d+)", text, re.M)
+          print(m.group(1) if m else 60)
+          EOF
+          )"
+          echo "minutes=$minutes" >> "$GITHUB_OUTPUT"
+          gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE" --jq '.body // ""' > "$RUNNER_TEMP/issue.md"
+          if [[ -n "$SETUP" ]]; then bash -c "$SETUP"; fi
+      - name: Write the prompt
+        run: |
+          {
+            echo "You are the cloud agent for issue #$ISSUE in $GITHUB_REPOSITORY."
+            echo "Follow the implement-sdd-issue skill (.claude/skills/implement-sdd-issue/SKILL.md, same file under"
+            echo ".agents/skills/) step by step in CI mode (FACTORY_MODE=ci): commit on feat/$FID, or write BLOCKED.md"
+            echo "and commit it. Do not push, open PRs, or comment; the workflow hands your result over."
+            echo
+            echo "Feature-ID: $FID"
+            echo "Hub-Spec-SHA: $HUB_SHA"
+            echo "The hub at that SHA is checked out read-only at .factory-hub/ (constitution.md, specs/$FID/)."
+            echo "Never edit .factory-hub/ or .factory-core/."
+            echo
+            echo "Issue body:"
+            cat "$RUNNER_TEMP/issue.md"
+          } > .factory-prompt.md
+      - name: Run Claude Code
+        if: inputs.runner == 'claude-code'
+        timeout-minutes: ${{ fromJSON(steps.prep.outputs.minutes) }}
+        continue-on-error: true
+        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          github_token: ${{ github.token }}
+          prompt: Read .factory-prompt.md in the repository root and do exactly what it says.
+          claude_args: --allowedTools Bash,Read,Edit,Write,Glob,Grep
+      - name: Run Codex
+        if: inputs.runner == 'codex'
+        timeout-minutes: ${{ fromJSON(steps.prep.outputs.minutes) }}
+        continue-on-error: true
+        uses: openai/codex-action@72a8252ca7bc8723ad872daa57b92783c378dc11 # v1.16
+        with:
+          openai-api-key: ${{ secrets.OPENAI_API_KEY }}
+          prompt-file: .factory-prompt.md
+          permission-profile: ":workspace"
+      - name: Commit anything the agent left uncommitted
+        run: |
+          branch="feat/$FID"
+          if [[ -n "$(git status --porcelain)" ]]; then
+            git rev-parse -q --verify "refs/heads/$branch" >/dev/null && [[ "$(git branch --show-current)" != "$branch" ]] \
+              && git stash -q && git checkout -q "$branch" && git stash pop -q
+            [[ "$(git branch --show-current)" == "$branch" ]] || git checkout -q -b "$branch"
+            git add -A
+            git commit -q -m "$FID: agent changes committed by the workflow" -m "Feature-ID: $FID" -m "Hub-Spec-SHA: $HUB_SHA"
+          fi
+          git log --oneline -5
+      - name: Token to push to this spoke
+        id: spoke_token
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          app-id: ${{ secrets.FACTORY_APP_ID }}
+          private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          permission-issues: write
+          permission-pull-requests: write
+      - name: Hand over (PR, blocker or needs-human)
+        env:
+          GH_TOKEN: ${{ steps.spoke_token.outputs.token }}
+          BASE: ${{ github.event.repository.default_branch }}
+        run: |
+          git remote set-url origin "https://x-access-token:${GH_TOKEN}@github.com/$GITHUB_REPOSITORY.git"
+          RUN_URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+            .factory-core/scripts/agent-handover.sh "$FID" "$HUB_SHA" "$ISSUE" "$HUB_REPO" --base "$BASE" | tee -a "$GITHUB_STEP_SUMMARY"

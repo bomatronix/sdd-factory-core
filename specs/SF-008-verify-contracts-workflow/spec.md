@@ -1,6 +1,6 @@
 ---
 feature_id: SF-008-verify-contracts-workflow
-status: draft
+status: in-progress
 affected_repos: [sdd-factory-core]
 depends_on: [SF-004-compliance-linter]
 max_acu_budget: 15
@@ -29,5 +29,20 @@ Out: spoke PR gates (SF-010).
 3. Edit a contract of a `ready-for-issues` spec without status change → red with "contract locked" message.
 4. Called from a separate repo via `uses: <ORG>/sdd-factory-core/.github/workflows/verify-contracts.yml@<tag>` and resolves.
 
+## Decisions
+- Redocly (`@redocly/cli@2.97.0`, recommended rules), no Spectral. In Actions it writes file annotations itself.
+- All checks live in `scripts/verify-contracts.sh` (testable locally, `--base REF` for the lock and `buf breaking`);
+  the workflow only installs tools and picks the base (PR base SHA, or `github.event.before` on push).
+- Two jobs, "Factory compliance" and "Contracts lint and lock", instead of one per file type; the script prints a
+  PASS/FAIL line per file so the failing check is still obvious.
+- `buf breaking` runs only for `.proto` files that already existed at the base. Locked specs cannot change contracts
+  at all, so it mainly protects `verified` specs.
+- A file in `contracts/` that is not OpenAPI, JSON Schema (`$schema` key) or `.proto` fails: contracts must be
+  machine-checkable.
+- Factory scripts run from a checkout of the core repo at `factory_version`; new optional input `factory_repo`
+  (default `<caller owner>/sdd-factory-core`). sdd-factory-core is public, so no cross-repo token is needed here.
+  A private core repo needs "Accessible from repositories owned by the user/org" under Settings → Actions.
+- Actions are pinned to commit SHAs (checkout v7.0.1, setup-python v7.1.0, setup-node v7.2.0).
+
 ## Open questions
-- Redocly or Spectral for OpenAPI? (Redocly default; Spectral if custom rules are wanted.)
+None.

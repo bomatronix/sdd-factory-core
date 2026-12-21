@@ -19,7 +19,11 @@ jobs:
           sudo apt-get install -y -qq bats shellcheck
           pip install pyyaml jsonschema
       - name: shellcheck
-        run: shellcheck -x $(git ls-files '*.sh')
+        run: git ls-files -z '*.sh' | xargs -0 shellcheck -x
+      - name: actionlint
+        run: |
+          go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
+          "$(go env GOPATH)/bin/actionlint" .github/workflows/*.yml
       - name: bats
         run: bats tests/
       - name: Factory specs validate

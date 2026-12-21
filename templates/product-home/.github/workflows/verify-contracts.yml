@@ -11,3 +11,4 @@ jobs:
     uses: {{ORG}}/sdd-factory-core/.github/workflows/verify-contracts.yml@{{FACTORY_VERSION}}
     with:
       factory_version: {{FACTORY_VERSION}}
+      factory_repo: {{ORG}}/sdd-factory-core

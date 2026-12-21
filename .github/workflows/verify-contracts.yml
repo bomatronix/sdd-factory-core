@@ -1,0 +1,98 @@
+# Reusable workflow (SF-008). Product hubs call it on every push and PR:
+#   uses: <ORG>/sdd-factory-core/.github/workflows/verify-contracts.yml@vX.Y.Z
+# It checks the hub against the factory version it pins, lints specs/*/contracts/ and enforces the contract lock.
+name: verify-contracts
+on:
+  workflow_call:
+    inputs:
+      factory_version:
+        description: Factory tag the hub pins (vX.Y.Z); the factory scripts run from this tag.
+        type: string
+        required: true
+      factory_repo:
+        description: owner/name of the factory repo. Default <caller owner>/sdd-factory-core.
+        type: string
+        required: false
+        default: ""
+permissions:
+  contents: read
+jobs:
+  compliance:
+    name: Factory compliance
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: hub
+      - id: core
+        env:
+          REPO_IN: ${{ inputs.factory_repo }}
+          OWNER: ${{ github.repository_owner }}
+        run: echo "repo=${REPO_IN:-$OWNER/sdd-factory-core}" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ steps.core.outputs.repo }}
+          ref: ${{ inputs.factory_version }}
+          path: factory-core
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - run: pip install pyyaml jsonschema
+      - name: check-factory-compliance
+        env:
+          VERSION: ${{ inputs.factory_version }}
+        run: factory-core/scripts/check-factory-compliance.sh hub --tier hub --factory-version "$VERSION"
+
+  contracts:
+    name: Contracts lint and lock
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: hub
+          fetch-depth: 0
+      - id: core
+        env:
+          REPO_IN: ${{ inputs.factory_repo }}
+          OWNER: ${{ github.repository_owner }}
+        run: echo "repo=${REPO_IN:-$OWNER/sdd-factory-core}" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ steps.core.outputs.repo }}
+          ref: ${{ inputs.factory_version }}
+          path: factory-core
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+      - name: Install tools
+        run: |
+          pip install pyyaml jsonschema
+          if find hub/specs -path '*/contracts/*.proto' | grep -q .; then npm install -g @bufbuild/buf@1.76.0; fi
+      - name: Pick the base commit
+        id: base
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          base=""
+          if [[ "$EVENT" == pull_request* ]]; then base="$PR_BASE"
+          elif [[ "$EVENT" == push && -n "$BEFORE" && "$BEFORE" != 0000000000000000000000000000000000000000 ]]; then base="$BEFORE"
+          fi
+          if [[ -n "$base" ]] && ! git -C hub cat-file -e "$base^{commit}" 2>/dev/null; then
+            echo "::warning::base $base is not in history (force push?); contract lock not checked"
+            base=""
+          fi
+          echo "sha=$base" >> "$GITHUB_OUTPUT"
+      - name: verify-contracts
+        env:
+          BASE: ${{ steps.base.outputs.sha }}
+        run: |
+          args=(hub)
+          [[ -n "$BASE" ]] && args+=(--base "$BASE")
+          factory-core/scripts/verify-contracts.sh "${args[@]}"

@@ -10,4 +10,7 @@ permissions:
 jobs:
   gates:
     uses: {{ORG}}/sdd-factory-core/.github/workflows/verify-spoke-pr.yml@{{FACTORY_VERSION}}
+    with:
+      setup_command: ${{ vars.FACTORY_SETUP_COMMAND }}
+      factory_repo: {{ORG}}/sdd-factory-core
     secrets: inherit
