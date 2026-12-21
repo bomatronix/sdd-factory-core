@@ -5,15 +5,17 @@
 #
 # HUB_DIR is a checkout of the hub at Hub-Spec-SHA; BASE..HEAD is the PR range in SPOKE_DIR. Writes to DIR:
 # input.md (what the reviewer saw), raw-*.json, review.json, review.md, comments.json and `outcome` (pass, fail,
-# too-large or invalid). The reviewer is `claude -p` with no tools, run from an empty folder, model
-# $REVIEWER_MODEL (default claude-sonnet-5-5); $REVIEWER_CMD replaces the whole command (reads the input on stdin).
+# empty, too-large or invalid). An empty diff is not sent to the reviewer. The reviewer is `claude -p` with no
+# tools, run from an empty folder, model $REVIEWER_MODEL (default claude-sonnet-5-5); $REVIEWER_CMD replaces the
+# whole command (reads the input on stdin).
+# The schema goes to claude without its $schema/$id keys: the CLI's validator rejects the draft 2020-12 meta-schema.
 # Output that fails schemas/blind-review.schema.json is retried once.
-# Exit codes: 0 pass or too large for review (warning), 1 blocker findings, 2 usage error, 4 reviewer output invalid.
+# Exit codes: 0 pass, empty, or too large for review (warning), 1 blocker findings, 2 usage error, 4 reviewer output invalid.
 set -euo pipefail
 
 CORE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 HELPER="$CORE_DIR/scripts/lib/review.py"
-usage() { sed -n '2,12p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,13p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 report() {  # report LEVEL MESSAGE
   if [[ "${GITHUB_ACTIONS:-}" == true && "$1" != PASS ]]; then
     local cmd=error; [[ "$1" == WARN ]] && cmd=warning
@@ -39,6 +41,13 @@ mkdir -p "$out"
 out="$(cd "$out" && pwd)"
 
 git -C "$spoke" diff "$base...$head" > "$out/diff.patch"
+if [[ ! -s "$out/diff.patch" ]]; then
+  echo empty > "$out/outcome"
+  printf '## Gate D blind review: nothing to review\n\nThe PR has no changes against its merge base.\n' > "$out/review.md"
+  echo '[]' > "$out/comments.json"
+  report PASS "empty diff, nothing to review"
+  exit 0
+fi
 sizes="$(python3 -I "$HELPER" assemble "$fid" "$hub" "$spoke" "$out/diff.patch" "$out/input.md" "${REVIEWER_MAX_BYTES:-300000}")"
 if grep -q '^too_large=true' <<<"$sizes"; then
   echo too-large > "$out/outcome"
@@ -55,15 +64,22 @@ review_once() {  # review_once N
   else
     local empty; empty="$(mktemp -d)"
     (cd "$empty" && claude -p --model "${REVIEWER_MODEL:-claude-sonnet-5-5}" --tools "" --output-format json \
-      --json-schema "$(cat "$CORE_DIR/schemas/blind-review.schema.json")" --no-session-persistence \
-      --strict-mcp-config < "$out/input.md") > "$out/raw-$1.json" || true
+      --json-schema "$(jq -c 'del(."$schema", ."$id")' "$CORE_DIR/schemas/blind-review.schema.json")" --no-session-persistence \
+      --strict-mcp-config < "$out/input.md") > "$out/raw-$1.json" 2> "$out/stderr-$1.txt" || true
+    [[ -s "$out/raw-$1.json" ]] || cat "$out/stderr-$1.txt" > "$out/raw-$1.json"
   fi
-  python3 -I "$HELPER" parse "$out/raw-$1.json" "$out/review.json"
+  python3 -I "$HELPER" parse "$out/raw-$1.json" "$out/review.json" | tee "$out/parse-$1.txt"
+  [[ "$(head -n1 "$out/parse-$1.txt")" == valid ]]
 }
 
 if ! review_once 1 && ! review_once 2; then
   echo invalid > "$out/outcome"
-  printf '## Gate D blind review: reviewer output invalid\n\nThe reviewer did not return a valid review twice. Re-run the gates, or a human reviews this PR.\n' > "$out/review.md"
+  {
+    printf '## Gate D blind review: reviewer output invalid\n\nThe reviewer did not return a valid review twice. Re-run the gates, or a human reviews this PR.\n\n'
+    # shellcheck disable=SC2016 # Markdown code fences, not expansions
+    printf '<details><summary>Diagnostics (last attempt)</summary>\n\n```\n%s\n\nraw output, first 1500 bytes:\n%s\n```\n</details>\n' \
+      "$(cat "$out/parse-2.txt" 2>/dev/null)" "$(head -c 1500 "$out/raw-2.json" 2>/dev/null | tr -d '`')"
+  } > "$out/review.md"
   echo '[]' > "$out/comments.json"
   report FAIL "reviewer output invalid (failed the schema twice)"
   exit 4

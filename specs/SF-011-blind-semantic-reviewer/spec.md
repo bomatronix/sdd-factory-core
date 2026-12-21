@@ -48,3 +48,7 @@ Out: auto-fixing findings.
 - Size limit: input over 300 000 bytes (`REVIEWER_MAX_BYTES`) is not sent; Gate D passes with a warning and a review
   saying a human must review. No token cap beyond that in v1.
 - Gate D needs Gates A to C to pass first; Gate E counts a failed Gate D like any other gate.
+- An empty diff (merge base to head) is not sent to the reviewer; Gate D passes with "nothing to review". Found live:
+  the reviewer correctly refused to approve criteria it could not see.
+- The schema is passed to `claude --json-schema` without `$schema`/`$id`: Claude Code 2.1.353 rejects the draft
+  2020-12 meta-schema ("no schema with key or ref"). Found live on ping-service PR #3 (v0.5.0); fixed in v0.5.1.

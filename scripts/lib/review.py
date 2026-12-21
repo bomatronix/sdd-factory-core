@@ -52,17 +52,33 @@ def cmd_assemble(fid, hub, spoke, diff_file, out_file, max_bytes="300000"):
     print(f"too_large={'true' if too_large else 'false'}")
 
 
+def envelope_note(obj):
+    keys = ("subtype", "is_error", "terminal_reason", "num_turns", "stop_reason")
+    bits = [f"{k}={obj[k]}" for k in keys if k in obj]
+    bits.append("result=" + json.dumps(str(obj.get("result", ""))[:300]))
+    if obj.get("permission_denials"):
+        bits.append("permission_denials=" + json.dumps(obj["permission_denials"])[:200])
+    return "claude envelope: " + ", ".join(bits)
+
+
 def extract(raw):
     raw = raw.strip()
+    if not raw:
+        raise ValueError("reviewer printed nothing")
     try:
         obj = json.loads(raw)
     except json.JSONDecodeError:
         obj = None
-    if isinstance(obj, dict) and "type" in obj and ("result" in obj or "structured_output" in obj):
+    if isinstance(obj, list):  # stream-style output: use the final result event
+        obj = next((e for e in reversed(obj) if isinstance(e, dict) and e.get("type") == "result"), None)
+    if isinstance(obj, dict) and "type" in obj and ("result" in obj or "structured_output" in obj or "is_error" in obj):
         if isinstance(obj.get("structured_output"), dict):
             return obj["structured_output"]
+        note = envelope_note(obj)
         raw = str(obj.get("result") or "")
         obj = None
+        if "{" not in raw:
+            raise ValueError("no JSON object in reviewer output (" + note + ")")
     if isinstance(obj, dict):
         return obj
     m = re.search(r"```(?:json)?\s*\n(.*?)\n```", raw, re.S)
