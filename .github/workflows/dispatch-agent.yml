@@ -31,6 +31,7 @@ on:
 permissions:
   contents: read
   issues: write
+  pull-requests: read
 concurrency:
   group: dispatch-agent-${{ github.repository }}-${{ inputs.issue_number }}
   cancel-in-progress: false
@@ -124,6 +125,17 @@ jobs:
           url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           gh issue comment "$ISSUE" --repo "$GITHUB_REPOSITORY" \
             --body "<!-- factory-dispatch run=$GITHUB_RUN_ID --> Agent run started with \`$RUNNER\`: $url"
+      - name: Report a guard failure on the issue
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ inputs.issue_number }}
+          OUTCOMES: >-
+            trace=${{ steps.trace.outcome }} hub=${{ steps.hub.outcome }}
+            dedupe=${{ steps.dedupe.outcome }} core=${{ steps.core.outcome }}
+        run: |
+          url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          gh issue comment "$ISSUE" --repo "$GITHUB_REPOSITORY" --body "Agent dispatch guard failed before any agent ran. Step outcomes: \`$OUTCOMES\`. Log: $url"
 
   agent:
     name: Agent run (${{ inputs.runner }})
@@ -245,6 +257,7 @@ jobs:
           permission-issues: write
           permission-pull-requests: write
       - name: Hand over (PR, blocker or needs-human)
+        id: handover
         env:
           GH_TOKEN: ${{ steps.spoke_token.outputs.token }}
           BASE: ${{ github.event.repository.default_branch }}
@@ -252,3 +265,14 @@ jobs:
           git remote set-url origin "https://x-access-token:${GH_TOKEN}@github.com/$GITHUB_REPOSITORY.git"
           RUN_URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
             .factory-core/scripts/agent-handover.sh "$FID" "$HUB_SHA" "$ISSUE" "$HUB_REPO" --base "$BASE" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Report a workflow error on the issue
+        if: failure() && steps.handover.outcome != 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OUTCOMES: >-
+            hub_token=${{ steps.hub_token.outcome }} prep=${{ steps.prep.outcome }}
+            spoke_token=${{ steps.spoke_token.outcome }}
+        run: |
+          url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          gh issue comment "$ISSUE" --repo "$GITHUB_REPOSITORY" --body "Agent run failed in the workflow (not a handover outcome). Step outcomes: \`$OUTCOMES\`. Log: $url"
+          gh issue edit "$ISSUE" --repo "$GITHUB_REPOSITORY" --add-label needs-human
