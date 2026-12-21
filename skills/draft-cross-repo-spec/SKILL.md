@@ -47,6 +47,8 @@ it), then run:
   HTTP APIs as OpenAPI 3.1 YAML (`<name>.openapi.yaml`), events and payloads as JSON Schema
   (`<name>.schema.json`), RPC as Protobuf (`<name>.proto`). Every field has a type; every operation lists its
   error responses. Delete `contracts/.gitkeep` once a contract exists.
+  OpenAPI files need a `servers` entry; use a relative URL (`- url: /`) rather than localhost or example.com,
+  which `redocly lint` flags.
 - `plan.md`: the rollout sequence table, one row per service change, in an order where nothing calls an
   interface before it exists; compatibility during rollout; rollback per step.
 - `validation.md`: cross-service smoke scenarios that prove the acceptance criteria after deployment.

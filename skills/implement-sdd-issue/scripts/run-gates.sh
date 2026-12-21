@@ -37,7 +37,7 @@ trap 'rm -f "$evidence"' EXIT
 {
   echo "## Agent Execution Evidence"
   echo
-  echo "Recorded by run-gates.sh at $(date -u +%Y-%m-%dT%H:%M:%SZ), commit $(git rev-parse --short HEAD 2>/dev/null || echo none)."
+  echo "Recorded by run-gates.sh at $(date -u +%Y-%m-%dT%H:%M:%SZ) on the working tree over commit $(git rev-parse --short HEAD 2>/dev/null || echo none) (uncommitted changes included)."
   echo
 } > "$evidence"
 
