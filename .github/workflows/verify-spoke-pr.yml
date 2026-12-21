@@ -1,0 +1,193 @@
+# Reusable workflow (SF-010). Service spokes call it on every pull request:
+#   uses: <ORG>/sdd-factory-core/.github/workflows/verify-spoke-pr.yml@vX.Y.Z
+# Deterministic gates, one job each so the PR checks list shows which one failed:
+#   Gate A traceability, Gate B test tampering, Gate C contract conformance, CLI gates re-run.
+# Gates D (blind AI review) and E (retry cap, status sync) arrive in M4.
+# Spoke secrets: FACTORY_APP_ID + FACTORY_APP_PRIVATE_KEY (Gate C reads the hub). Variable: FACTORY_SETUP_COMMAND.
+name: verify-spoke-pr
+on:
+  workflow_call:
+    inputs:
+      setup_command:
+        description: Shell command that installs the spoke's dependencies (Gate C and the CLI gates need them).
+        type: string
+        required: false
+        default: ""
+      factory_repo:
+        description: owner/name of the factory repo. Default <caller owner>/sdd-factory-core.
+        type: string
+        required: false
+        default: ""
+permissions:
+  contents: read
+jobs:
+  context:
+    name: PR context
+    if: github.event.action != 'closed'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      feature_id: ${{ steps.ctx.outputs.feature_id }}
+      hub_sha: ${{ steps.ctx.outputs.hub_sha }}
+      hub_repo: ${{ steps.ctx.outputs.hub_repo }}
+      hub_name: ${{ steps.ctx.outputs.hub_name }}
+      factory_repo: ${{ steps.ctx.outputs.factory_repo }}
+      factory_version: ${{ steps.ctx.outputs.factory_version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+      - id: ctx
+        env:
+          BODY: ${{ github.event.pull_request.body }}
+          REPO_IN: ${{ inputs.factory_repo }}
+          OWNER: ${{ github.repository_owner }}
+          HUB_VAR: ${{ vars.FACTORY_HUB_REPO }}
+        run: |
+          body="$(printf '%s\n' "$BODY" | tr -d '\r')"
+          fid="$(sed -n 's/^Feature-ID: \([^[:space:]]*\)$/\1/p' <<<"$body" | head -n1)"
+          sha="$(sed -n 's/^Hub-Spec-SHA: \([0-9a-f]\{40\}\)$/\1/p' <<<"$body" | head -n1)"
+          hub="$(sed -n 's#^Spec: https://github.com/\([^/]*/[^/]*\)/blob/.*#\1#p' <<<"$body" | head -n1)"
+          hub="${hub:-$HUB_VAR}"
+          {
+            echo "feature_id=$fid"; echo "hub_sha=$sha"; echo "hub_repo=$hub"; echo "hub_name=${hub#*/}"
+            echo "factory_repo=${REPO_IN:-$OWNER/sdd-factory-core}"
+            # The base branch decides the factory version, so a PR cannot pick its own gate code.
+            echo "factory_version=$(tr -d '[:space:]' < .factory-version)"
+          } >> "$GITHUB_OUTPUT"
+
+  gate-a:
+    name: Gate A traceability
+    needs: context
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: spoke
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ needs.context.outputs.factory_repo }}
+          ref: ${{ needs.context.outputs.factory_version }}
+          path: factory-core
+          persist-credentials: false
+      - env:
+          BODY: ${{ github.event.pull_request.body }}
+          BRANCH: ${{ github.head_ref }}
+        run: |
+          printf '%s\n' "$BODY" > "$RUNNER_TEMP/body.md"
+          factory-core/scripts/gates/traceability.sh pr "$RUNNER_TEMP/body.md" "$BRANCH" spoke
+
+  gate-b:
+    name: Gate B test tampering
+    needs: context
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: spoke
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ needs.context.outputs.factory_repo }}
+          ref: ${{ needs.context.outputs.factory_version }}
+          path: factory-core
+          persist-credentials: false
+      - env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          FID: ${{ needs.context.outputs.feature_id }}
+          ALLOW: ${{ contains(github.event.pull_request.labels.*.name, 'allow-test-edit') }}
+        run: |
+          base="$(git -C spoke merge-base "$BASE" "$HEAD")"
+          args=("$base" "$HEAD" --repo spoke)
+          [[ -n "$FID" ]] && args+=(--feature-id "$FID")
+          [[ "$ALLOW" == true ]] && args+=(--allow-label)
+          factory-core/scripts/gates/test-tamper.sh "${args[@]}"
+
+  gate-c:
+    name: Gate C contract conformance
+    needs: context
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Require the trailers
+        env:
+          FID: ${{ needs.context.outputs.feature_id }}
+          SHA: ${{ needs.context.outputs.hub_sha }}
+          HUB: ${{ needs.context.outputs.hub_repo }}
+        run: |
+          [[ -n "$FID" && -n "$SHA" && -n "$HUB" ]] || {
+            echo "::error title=Gate C contract conformance::needs Feature-ID, Hub-Spec-SHA and a Spec link (or FACTORY_HUB_REPO); see Gate A"; exit 1; }
+      - name: Token to read the hub
+        id: hub_token
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          app-id: ${{ secrets.FACTORY_APP_ID }}
+          private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ needs.context.outputs.hub_name }}
+          permission-contents: read
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: spoke
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ needs.context.outputs.hub_repo }}
+          ref: ${{ needs.context.outputs.hub_sha }}
+          token: ${{ steps.hub_token.outputs.token }}
+          path: hub
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ needs.context.outputs.factory_repo }}
+          ref: ${{ needs.context.outputs.factory_version }}
+          path: factory-core
+          persist-credentials: false
+      - run: pip install pyyaml
+      - name: Install the service
+        if: inputs.setup_command != ''
+        working-directory: spoke
+        env:
+          SETUP: ${{ inputs.setup_command }}
+        run: bash -c "$SETUP"
+      - env:
+          FID: ${{ needs.context.outputs.feature_id }}
+        run: factory-core/scripts/gates/contract-conformance.sh "$FID" hub spoke
+
+  cli-gates:
+    name: CLI gates re-run
+    needs: context
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: spoke
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ needs.context.outputs.factory_repo }}
+          ref: ${{ needs.context.outputs.factory_version }}
+          path: factory-core
+          persist-credentials: false
+      - name: Install the service
+        if: inputs.setup_command != ''
+        working-directory: spoke
+        env:
+          SETUP: ${{ inputs.setup_command }}
+        run: bash -c "$SETUP"
+      - env:
+          FID: ${{ needs.context.outputs.feature_id }}
+        run: |
+          [[ -n "$FID" ]] || { echo "::error title=CLI gates re-run::no Feature-ID in the PR body; see Gate A"; exit 1; }
+          GATES_SUMMARY="$GITHUB_STEP_SUMMARY" factory-core/scripts/gates/rerun-cli-gates.sh "$FID" spoke

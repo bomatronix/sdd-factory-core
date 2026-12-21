@@ -24,3 +24,12 @@ Every command below must exit 0 before a PR is opened. One command per line; age
 ```cli-gates
 echo "replace with real gates, e.g. ruff check ."
 ```
+
+## Contract Export
+
+Gate C compares the service's API with the locked hub contract. The command below must print the service's
+current OpenAPI document (JSON or YAML) to stdout, generated from the code, without starting a server.
+
+```contract-export
+echo "replace with e.g. python -c 'import json; from my_service.main import app; print(json.dumps(app.openapi()))'"
+```

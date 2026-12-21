@@ -144,6 +144,7 @@ Hub-Spec-SHA: <sha>
 | `verify-contracts.sh` | core (run by `verify-contracts.yml`) | Lints `specs/*/contracts/` (Redocly, JSON Schema, buf) and enforces the contract lock against a base commit |
 | `agent-handover.sh` | core (run by `dispatch-agent.yml`) | Turns a finished CI agent run into one outcome: PR, posted blocker, or `needs-human` |
 | `gates/traceability.sh` | core | Gate A: trailers on an issue or PR, branch name, `.specify` files and evidence |
+| `gates/test-tamper.sh`, `gates/contract-conformance.sh`, `gates/rerun-cli-gates.sh` | core (run by `verify-spoke-pr.yml`) | Gate B, Gate C, and the CLI gates re-run against the evidence |
 | `onboard-service.sh` | core | Adds the spoke layout to a service repo without overwriting its files |
 | `sync-workspace.sh` | hub | Clones/fast-forwards spokes into `repos/`, installs skills, reports version drift |
 | `run-local-factory.sh` | hub | Runs `claude -p`, `codex exec` or `opencode run` on one feature in one spoke |
