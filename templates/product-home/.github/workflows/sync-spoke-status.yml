@@ -6,10 +6,11 @@ on:
 permissions:
   contents: write
   issues: write
-concurrency:
-  group: sync-spoke-status
-  cancel-in-progress: false
+# No concurrency group: GitHub keeps only one pending run per group and drops the rest, which would lose events.
+# sync-status.sh handles races instead by re-applying the event on the newest main when a push is rejected.
 jobs:
   sync:
     uses: {{ORG}}/sdd-factory-core/.github/workflows/sync-spoke-status.yml@{{FACTORY_VERSION}}
+    with:
+      factory_repo: {{ORG}}/sdd-factory-core
     secrets: inherit
