@@ -16,7 +16,11 @@ Find these in the issue body or the prompt. If any is missing, stop and ask (ste
 - The hub spec folder at that SHA: `spec.md`, `plan.md`, `validation.md`, `contracts/`
   (a local path in local mode, GitHub links in remote mode)
 - `max_ci_retries` (from the spec frontmatter; default 3)
-- Mode: `FACTORY_MODE=local` or `remote` (default `local`)
+- Mode: `FACTORY_MODE=local`, `ci` or `remote` (default `local`)
+  - `local`: a human's machine (`run-local-factory.sh`). Commit, never push.
+  - `ci`: a factory workflow (`dispatch-agent.yml`). Same as local: commit or write BLOCKED.md, never push,
+    comment or open a PR. The workflow pushes and opens the PR, or posts your blocker, after you stop.
+  - `remote`: an agent with its own GitHub access and no handover step. You push and open the PR yourself.
 
 Helper scripts live next to this file in `scripts/`. Run them from the repository root, for example
 `.agents/skills/implement-sdd-issue/scripts/run-gates.sh <feature-id>`.
@@ -74,8 +78,8 @@ Hub-Spec-SHA: <sha>
 **Question for a human:** <the single decision or fix you need>
 ```
 
-- Local mode: save it as `.specify/specs/<feature-id>/BLOCKED.md`, commit everything (step 6, without the PR),
-  and stop.
+- Local or CI mode: save it as `.specify/specs/<feature-id>/BLOCKED.md`, commit everything (step 6, without
+  the PR), and stop.
 - Remote mode: post it as a comment on the issue and add the label:
   `gh issue comment <issue> --body-file <file>` then `gh issue edit <issue> --add-label needs-human`.
   Then stop.
@@ -90,7 +94,7 @@ Hub-Spec-SHA: <sha>
    Hub-Spec-SHA: <sha>
    ```
 
-3. Local mode: stop after the commit. Do not push.
+3. Local or CI mode: stop after the commit. Do not push.
 4. Remote mode, only when every gate passed in the last attempt: push the branch and open a pull request with
    `gh pr create --base <default branch> --head feat/<feature-id>`. The body must contain, each on its own line,
    `Feature-ID: <feature-id>` and `Hub-Spec-SHA: <sha>`, then a link to the hub spec at the SHA, a link to the

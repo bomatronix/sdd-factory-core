@@ -14,4 +14,6 @@ jobs:
     with:
       runner: ${{ vars.AGENT_RUNNER || 'claude-code' }}
       issue_number: ${{ github.event.issue.number }}
+      setup_command: ${{ vars.FACTORY_SETUP_COMMAND }}
+      factory_repo: {{ORG}}/sdd-factory-core
     secrets: inherit

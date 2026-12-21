@@ -28,7 +28,7 @@ REDOCLY_CMD="${REDOCLY_CMD:-npx --yes @redocly/cli@2.97.0 lint}"
 BUF_CMD="${BUF_CMD:-buf}"
 export REDOCLY_TELEMETRY=off
 
-usage() { sed -n '2,19p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,17p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 
 hub="."
 base=""
