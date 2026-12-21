@@ -87,12 +87,12 @@ spoke="$HUB/repos/$service"
 branch="feat/$feature"
 base="$(git -C "$spoke" rev-parse HEAD)"
 if git -C "$spoke" rev-parse -q --verify "refs/heads/$branch" >/dev/null; then
-  $dry || git -C "$spoke" switch --quiet "$branch"
   base="$(git -C "$spoke" rev-parse "$branch")"
-  echo "Resuming on existing branch $branch"
+  if $dry; then echo "Would resume on existing branch $branch"
+  else git -C "$spoke" switch --quiet "$branch"; echo "Resuming on existing branch $branch"; fi
 else
-  $dry || git -C "$spoke" switch --quiet -c "$branch"
-  echo "Created branch $branch in repos/$service"
+  if $dry; then echo "Would create branch $branch in repos/$service"
+  else git -C "$spoke" switch --quiet -c "$branch"; echo "Created branch $branch in repos/$service"; fi
 fi
 
 prompt="Follow the skill .agents/skills/implement-sdd-issue/SKILL.md exactly, step by step.
@@ -104,12 +104,14 @@ Local constitution: .specify/memory/constitution.md
 Mode: local (FACTORY_MODE=local). Commit on branch $branch. Do not push and do not open a pull request.
 max_ci_retries: $retries. Stop and write the blocker as the skill describes if gates still fail after that."
 
-cmd=()
+# The prompt goes last for every agent except claude, where it must follow -p directly
+# (--add-dir is variadic and would swallow a trailing prompt).
+cmd=() prompt_last=true
 if [[ -n "${FACTORY_AGENT_CMD:-}" ]]; then
   read -r -a cmd <<< "$FACTORY_AGENT_CMD"
 else
   case "$agent" in
-    claude) cmd=(claude -p --permission-mode acceptEdits --allowedTools Bash --add-dir "$HUB") ;;
+    claude) cmd=(claude -p "$prompt" --permission-mode acceptEdits --allowedTools Bash --add-dir "$HUB"); prompt_last=false ;;
     codex) cmd=(codex exec --sandbox workspace-write --cd "$spoke") ;;
     opencode) cmd=(opencode run --auto) ;;
   esac
@@ -118,6 +120,7 @@ fi
 if [[ -n "${FACTORY_AGENT_ARGS:-}" ]]; then
   read -r -a extra <<< "$FACTORY_AGENT_ARGS"; cmd+=("${extra[@]}")
 fi
+if $prompt_last; then cmd+=("$prompt"); fi
 
 limit=()
 if command -v timeout >/dev/null; then limit=(timeout "${minutes}m")
@@ -127,14 +130,16 @@ fi
 
 echo "Agent: $agent | Hub-Spec-SHA: $hub_sha | limit: ${minutes} min | retries: $retries"
 if $dry; then
+  shown=()
+  for c in "${cmd[@]}"; do if [[ "$c" == "$prompt" ]]; then shown+=("<prompt>"); else shown+=("$c"); fi; done
   printf '[dry-run] (cd repos/%s && FACTORY_MODE=local' "$service"
-  printf ' %q' "${limit[@]}" "${cmd[@]}" "<prompt>"; printf ')\n'
+  printf ' %q' "${limit[@]}" "${shown[@]}"; printf ')\n'
   printf '%s\n' "--- prompt ---" "$prompt"
   exit 0
 fi
 
 set +e
-(cd "$spoke" && FACTORY_MODE=local HUB_SPEC_SHA="$hub_sha" FEATURE_ID="$feature" "${limit[@]}" "${cmd[@]}" "$prompt")
+(cd "$spoke" && FACTORY_MODE=local HUB_SPEC_SHA="$hub_sha" FEATURE_ID="$feature" "${limit[@]}" "${cmd[@]}")
 rc=$?
 set -e
 ((rc == 124)) && echo "run-local-factory: agent stopped after max_agent_minutes ($minutes)" >&2

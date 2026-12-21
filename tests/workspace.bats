@@ -129,3 +129,15 @@ EOF
     [ "$status" -eq 0 ] && [[ "$output" == *Usage* ]] || { echo "$s: $output"; false; }
   done
 }
+
+@test "run-local-factory --dry-run puts the claude prompt right after -p and creates no branch" {
+  make_spoke ping-service; make_spoke pong-service; make_hub
+  "$HUB/scripts/sync-workspace.sh" >/dev/null
+  add_spec 000-factory-smoke-test verified ping-service ""
+  mkdir -p "$T/bin" && printf '#!/bin/sh\nexit 0\n' > "$T/bin/claude" && chmod +x "$T/bin/claude"
+  PATH="$T/bin:$PATH" run "$HUB/scripts/run-local-factory.sh" 000-factory-smoke-test ping-service claude --dry-run
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  [[ "$output" == *"claude -p \<prompt\> --permission-mode acceptEdits"* ]] || { echo "$output"; false; }
+  [[ "$output" == *"Would create branch"* ]]
+  [ "$(git -C "$HUB/repos/ping-service" branch --show-current)" = main ]
+}
