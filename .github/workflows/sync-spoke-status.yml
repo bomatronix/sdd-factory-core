@@ -1,0 +1,62 @@
+# Reusable workflow (SF-012). Product hubs call it on repository_dispatch events sent by their spokes:
+#   uses: <ORG>/sdd-factory-core/.github/workflows/sync-spoke-status.yml@vX.Y.Z
+# Updates specs/<feature-id>/spec.md (status + "Spoke status" table), commits as the factory App, and when a
+# feature becomes implemented relabels unblocked spoke issues from blocked-dependency to agent-ready.
+# Hub secrets: FACTORY_APP_ID + FACTORY_APP_PRIVATE_KEY (App installed on the hub and every spoke).
+# Events may arrive together: sync-status.sh re-applies an event on the newest main when its push is rejected.
+# Do not add a concurrency group (GitHub drops all but one pending run per group, losing events).
+name: sync-spoke-status
+on:
+  workflow_call:
+    inputs:
+      factory_repo:
+        description: owner/name of the factory repo. Default <caller owner>/sdd-factory-core.
+        type: string
+        required: false
+        default: ""
+permissions:
+  contents: read
+jobs:
+  sync:
+    name: Apply ${{ github.event.action }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Token for the hub and its spokes
+        id: token
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          app-id: ${{ secrets.FACTORY_APP_ID }}
+          private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          permission-contents: write
+          permission-issues: write
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: hub
+          ref: ${{ github.event.repository.default_branch }}
+          token: ${{ steps.token.outputs.token }}
+      - id: core
+        env:
+          REPO_IN: ${{ inputs.factory_repo }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          { echo "repo=${REPO_IN:-$OWNER/sdd-factory-core}"; echo "version=$(tr -d '[:space:]' < hub/.factory-version)"; } >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ steps.core.outputs.repo }}
+          ref: ${{ steps.core.outputs.version }}
+          path: factory-core
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - run: pip install pyyaml jsonschema
+      - name: Apply the event
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          EVENT: ${{ github.event.action }}
+          PAYLOAD: ${{ toJSON(github.event.client_payload) }}
+        run: |
+          printf '%s' "$PAYLOAD" > "$RUNNER_TEMP/payload.json"
+          factory-core/scripts/sync-status.sh hub "$EVENT" "$RUNNER_TEMP/payload.json" | tee -a "$GITHUB_STEP_SUMMARY"

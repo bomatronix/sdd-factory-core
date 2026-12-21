@@ -2,8 +2,11 @@
 #   uses: <ORG>/sdd-factory-core/.github/workflows/verify-spoke-pr.yml@vX.Y.Z
 # Deterministic gates, one job each so the PR checks list shows which one failed:
 #   Gate A traceability, Gate B test tampering, Gate C contract conformance, CLI gates re-run.
-# Gates D (blind AI review) and E (retry cap, status sync) arrive in M4.
-# Spoke secrets: FACTORY_APP_ID + FACTORY_APP_PRIVATE_KEY (Gate C reads the hub). Variable: FACTORY_SETUP_COMMAND.
+#   Gate E retry cap: after max_ci_retries failed runs on the PR branch, add needs-human and escalate to the hub.
+# It also tells the hub (repository_dispatch) when a traceable PR is opened or merged (SF-012).
+# Gate D (blind AI review) arrives with SF-011.
+# Spoke secrets: FACTORY_APP_ID + FACTORY_APP_PRIVATE_KEY (read the hub, send events). Variable: FACTORY_SETUP_COMMAND.
+# The caller needs: contents read, pull-requests write, issues write, actions read.
 name: verify-spoke-pr
 on:
   workflow_call:
@@ -20,10 +23,12 @@ on:
         default: ""
 permissions:
   contents: read
+  pull-requests: write
+  issues: write
+  actions: read
 jobs:
   context:
     name: PR context
-    if: github.event.action != 'closed'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
@@ -60,6 +65,7 @@ jobs:
   gate-a:
     name: Gate A traceability
     needs: context
+    if: github.event.action != 'closed'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -84,6 +90,7 @@ jobs:
   gate-b:
     name: Gate B test tampering
     needs: context
+    if: github.event.action != 'closed'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -114,6 +121,7 @@ jobs:
   gate-c:
     name: Gate C contract conformance
     needs: context
+    if: github.event.action != 'closed'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -166,6 +174,7 @@ jobs:
   cli-gates:
     name: CLI gates re-run
     needs: context
+    if: github.event.action != 'closed'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -191,3 +200,97 @@ jobs:
         run: |
           [[ -n "$FID" ]] || { echo "::error title=CLI gates re-run::no Feature-ID in the PR body; see Gate A"; exit 1; }
           GATES_SUMMARY="$GITHUB_STEP_SUMMARY" factory-core/scripts/gates/rerun-cli-gates.sh "$FID" spoke
+
+  gate-e:
+    name: Gate E retry cap
+    # Runs after the other gates so this run counts: a run fails when any gate fails. Escalates only a red run
+    # whose failure takes the PR branch past max_ci_retries; a green run always passes Gate E.
+    needs: [context, gate-a, gate-b, gate-c, cli-gates]
+    if: >-
+      always() && needs.context.result == 'success' && github.event.action != 'closed' &&
+      needs.context.outputs.feature_id != '' && needs.context.outputs.hub_repo != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Token for the hub
+        id: hub_token
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          app-id: ${{ secrets.FACTORY_APP_ID }}
+          private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ needs.context.outputs.hub_name }}
+          permission-contents: write
+      - name: Count failed runs and escalate past the cap
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HUB_TOKEN: ${{ steps.hub_token.outputs.token }}
+          HUB: ${{ needs.context.outputs.hub_repo }}
+          FID: ${{ needs.context.outputs.feature_id }}
+          SHA: ${{ needs.context.outputs.hub_sha }}
+          BRANCH: ${{ github.head_ref }}
+          WORKFLOW: ${{ github.workflow }}
+          PR: ${{ github.event.pull_request.number }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+          THIS_RUN_FAILED: ${{ contains(needs.*.result, 'failure') }}
+        run: |
+          if [[ "$THIS_RUN_FAILED" != true ]]; then echo "PASS Gate E: this run's gates are green"; exit 0; fi
+          max="$(GH_TOKEN="$HUB_TOKEN" gh api "repos/$HUB/contents/specs/$FID/spec.md?ref=$SHA" --jq .content \
+            | base64 -d | sed -n 's/^max_ci_retries:[[:space:]]*\([0-9][0-9]*\).*/\1/p' | head -n1)"
+          max="${max:-3}"
+          earlier="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?branch=$BRANCH&event=pull_request&status=failure&per_page=100" \
+            | jq --arg wf "$WORKFLOW" '[.workflow_runs[] | select(.name == $wf)] | length')"
+          failed=$((earlier + 1))
+          echo "Failed $WORKFLOW runs on $BRANCH, this one included: $failed (max_ci_retries=$max)" | tee -a "$GITHUB_STEP_SUMMARY"
+          if ((failed <= max)); then echo "PASS Gate E: retries left ($failed of $max used)"; exit 0; fi
+          if [[ ",$LABELS," == *",needs-human,"* ]]; then
+            echo "::error title=Gate E retry cap::already escalated; a human must fix the PR"; exit 1
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/issues/$PR/labels" -f 'labels[]=needs-human' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -f body="## Escalated: retry cap reached
+          Feature-ID: $FID
+          Hub-Spec-SHA: $SHA
+
+          This PR has $failed failed \`$WORKFLOW\` runs, more than \`max_ci_retries: $max\` in the hub spec. It is labelled \`needs-human\` and the hub spec is set to \`needs-human\`. A green run passes Gate E again." >/dev/null
+          jq -n --arg f "$FID" --arg r "$GITHUB_REPOSITORY" --argjson n "$PR" --arg u "$PR_URL" --arg s "$SHA" \
+            --arg why "$failed failed $WORKFLOW runs (max_ci_retries $max)" \
+            '{event_type: "spoke-escalated", client_payload: {feature_id: $f, repo: $r, pr_number: $n, pr_url: $u, hub_spec_sha: $s, reason: $why}}' \
+            | GH_TOKEN="$HUB_TOKEN" gh api "repos/$HUB/dispatches" --input -
+          echo "::error title=Gate E retry cap::$failed failed runs > max_ci_retries $max; escalated to a human"
+          exit 1
+
+  hub-event:
+    name: Tell the hub
+    needs: context
+    if: >-
+      needs.context.outputs.feature_id != '' && needs.context.outputs.hub_sha != '' && needs.context.outputs.hub_repo != '' &&
+      (github.event.action == 'opened' || github.event.action == 'reopened' ||
+       (github.event.action == 'closed' && github.event.pull_request.merged))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Token for the hub
+        id: hub_token
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          app-id: ${{ secrets.FACTORY_APP_ID }}
+          private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ needs.context.outputs.hub_name }}
+          permission-contents: write
+      - env:
+          GH_TOKEN: ${{ steps.hub_token.outputs.token }}
+          HUB: ${{ needs.context.outputs.hub_repo }}
+          FID: ${{ needs.context.outputs.feature_id }}
+          SHA: ${{ needs.context.outputs.hub_sha }}
+          ACTION: ${{ github.event.action }}
+          PR: ${{ github.event.pull_request.number }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+        run: |
+          event=spoke-pr-opened
+          [[ "$ACTION" == closed ]] && event=spoke-pr-merged
+          jq -n --arg e "$event" --arg f "$FID" --arg r "$GITHUB_REPOSITORY" --argjson n "$PR" --arg u "$PR_URL" --arg s "$SHA" \
+            '{event_type: $e, client_payload: {feature_id: $f, repo: $r, pr_number: $n, pr_url: $u, hub_spec_sha: $s}}' \
+            | gh api "repos/$HUB/dispatches" --input -
+          echo "Sent $event for $FID to $HUB"

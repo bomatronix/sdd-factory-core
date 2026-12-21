@@ -45,7 +45,8 @@ Reusable workflows that hubs and spokes call at their pinned tag (the stamped ca
 | --- | --- | --- |
 | `verify-contracts.yml` | hub, every push and PR | Compliance linter, contract lint (Redocly, JSON Schema, buf), contract lock |
 | `dispatch-agent.yml` | spoke, issue labelled `agent-ready` | Gate A on the issue, one Claude Code or Codex run in CI mode, then a PR or a posted blocker |
-| `verify-spoke-pr.yml` | spoke, every PR | Gate A traceability, Gate B test tampering, Gate C contract conformance, CLI gates re-run |
+| `verify-spoke-pr.yml` | spoke, every PR | Gate A traceability, Gate B test tampering, Gate C contract conformance, CLI gates re-run, Gate E retry cap; tells the hub when a PR opens, merges or is escalated |
+| `sync-spoke-status.yml` | hub, `repository_dispatch` from spokes | Updates the spec's status and "Spoke status" table; when a feature is implemented, promotes unblocked `blocked-dependency` issues to `agent-ready` |
 
 One-time setup per product:
 
@@ -55,7 +56,8 @@ One-time setup per product:
    with repository variable `AGENT_RUNNER=codex`.
 3. In each spoke set repository variable `FACTORY_SETUP_COMMAND` (e.g. `pip install -e '.[dev]'`) and add a
    ```` ```contract-export ```` block to `.specify/memory/constitution.md` that prints the service's OpenAPI.
-4. If `sdd-factory-core` is private, allow access under its Settings → Actions → General → Access.
+4. Add the same App secrets to the hub, so `sync-spoke-status.yml` can push status commits and relabel spoke issues.
+5. If `sdd-factory-core` is private, allow access under its Settings → Actions → General → Access.
 
 ## Checking a repo (M1)
 

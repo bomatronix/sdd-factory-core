@@ -1,6 +1,6 @@
 ---
 feature_id: SF-012-retry-cap-and-status-sync
-status: draft
+status: in-progress
 affected_repos: [sdd-factory-core]
 depends_on: [SF-005-spec-authoring-skills, SF-010-pr-gates-a-to-c]
 max_acu_budget: 25
@@ -29,4 +29,24 @@ Out: notifications outside GitHub.
 4. Two events arriving together produce two commits, no lost update.
 
 ## Open questions
-- Should status live in frontmatter only, or also in a generated `STATUS.md` index at the hub root?
+- _Resolved 2026-12-21:_ frontmatter only, plus the generated "Spoke status" table in each spec. No `STATUS.md`
+  (a second copy of status would drift; the hub can grep frontmatter).
+
+## Decisions
+- Kept as written (Rakesh, 2026-12-21): the agent fix loop from the benchmark stays parked, not folded in here.
+- Events and hub reads use the factory GitHub App token (`FACTORY_APP_ID` / `FACTORY_APP_PRIVATE_KEY`, chosen in
+  M3), not a separate `CROSS_REPO_DISPATCH_TOKEN`.
+- Gate E runs after Gates A to C and the CLI re-run, so the current run counts: failures = earlier failed runs of
+  this workflow on the branch + 1 if this run is red. It escalates only when that exceeds `max_ci_retries`
+  (acceptance 2: the run that is `max_ci_retries + 1` gets `needs-human`). A green run always passes Gate E.
+  Already labelled `needs-human`: fail without a second comment or event.
+- Events are sent only for PRs carrying both trailers and a hub (Spec: link or `FACTORY_HUB_REPO`):
+  `spoke-pr-opened` on opened/reopened, `spoke-pr-merged` on closed+merged, `spoke-escalated` from Gate E.
+- Status rules (`scripts/lib/sync_status.py`): opened moves verified / ready-for-issues / in-progress to
+  in-progress; implemented once every `affected_repos` entry has a merged row; escalated sets needs-human. A late
+  "opened" never undoes "merged", and a re-delivered event changes nothing (no commit).
+- Concurrency (acceptance 4): no workflow concurrency group, because GitHub keeps only one pending run per group and
+  drops the others. `scripts/sync-status.sh` re-applies the event on the newest main when its push is rejected
+  (4 attempts).
+- Promotion matches open `blocked-dependency` issues by their `Feature-ID:` line across the spokes in
+  `workspace.yaml`, and swaps the label to `agent-ready` (which triggers SF-009 dispatch).
