@@ -7,6 +7,7 @@
 # input.md (what the reviewer saw), raw-*.json, review.json, review.md, comments.json and `outcome` (pass, fail,
 # too-large or invalid). The reviewer is `claude -p` with no tools, run from an empty folder, model
 # $REVIEWER_MODEL (default claude-sonnet-5-5); $REVIEWER_CMD replaces the whole command (reads the input on stdin).
+# The schema goes to claude without its $schema/$id keys: the CLI's validator rejects the draft 2020-12 meta-schema.
 # Output that fails schemas/blind-review.schema.json is retried once.
 # Exit codes: 0 pass or too large for review (warning), 1 blocker findings, 2 usage error, 4 reviewer output invalid.
 set -euo pipefail
@@ -55,7 +56,7 @@ review_once() {  # review_once N
   else
     local empty; empty="$(mktemp -d)"
     (cd "$empty" && claude -p --model "${REVIEWER_MODEL:-claude-sonnet-5-5}" --tools "" --output-format json \
-      --json-schema "$(cat "$CORE_DIR/schemas/blind-review.schema.json")" --no-session-persistence \
+      --json-schema "$(jq -c 'del(."$schema", ."$id")' "$CORE_DIR/schemas/blind-review.schema.json")" --no-session-persistence \
       --strict-mcp-config < "$out/input.md") > "$out/raw-$1.json" 2> "$out/stderr-$1.txt" || true
     [[ -s "$out/raw-$1.json" ]] || cat "$out/stderr-$1.txt" > "$out/raw-$1.json"
   fi
