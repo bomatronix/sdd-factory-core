@@ -14,4 +14,5 @@ jobs:
     with:
       setup_command: ${{ vars.FACTORY_SETUP_COMMAND }}
       factory_repo: {{ORG}}/sdd-factory-core
+      reviewer_model: ${{ vars.REVIEWER_MODEL }}
     secrets: inherit
