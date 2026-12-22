@@ -42,6 +42,20 @@ run only one feature at a time. The cloud already runs in parallel (one fresh VM
 8. **Cleanup.** `--cleanup` removes worktrees whose branch is merged; crashed runs keep theirs for inspection and
    resume.
 
+## Start small, then evolve (Rakesh, 2026-12-22)
+Build it in slices and let real runs show which gotchas matter. Each slice ends with a short "gotchas seen" note in
+`validation.md` that decides what the next slice takes from the table below.
+
+- **v1, smallest useful.** `--worktree` on the existing `run-local-factory.sh` plus a thin
+  `run-local-parallel.sh` that starts up to 2 of them. It covers preflight steps for duplicates, `depends_on` and
+  open PRs (step 1), worktrees (2), parallel implementation (4), gates per worktree (5), no push (7) and manual
+  cleanup (8). Isolation is limited to `FACTORY_RUN_ID`, its own `TMPDIR` and `FACTORY_PORT_BASE` (gotchas 2, 5, 7,
+  11, 14). Everything else is only logged. Pilot: two tiny independent endpoints in ping-service.
+- **v2, after v1's gotchas are known.** Adds the plan-overlap check (3) and the integration check (6), plus whichever
+  table rows v1 showed are real (likely 4, 6, 9, 12).
+- **v3.** Opens PRs one at a time with `--push`, refreshes branches after each merge, resumes runs and cleans up
+  merged worktrees on its own.
+
 ## Gotchas and how each is handled
 | # | Gotcha | Handling |
 | --- | --- | --- |
@@ -70,10 +84,9 @@ run only one feature at a time. The cloud already runs in parallel (one fresh VM
 5. Port and temp-dir isolation: two runs whose tests start a server on the "same" port both pass.
 6. Ctrl-C stops all agents; re-running resumes; `--cleanup` removes only merged worktrees.
 
-## Open questions
-- Does a parallel batch cover one spoke only (Rakesh's main case), or also one feature across several spokes on the
-  same machine? Proposed: one spoke first.
-- Default `--max`: 2, or set by the spoke constitution?
-- Should the integration check be required before `--push`, or only a warning?
-- Gate D locally: skip, optional, or required when the token is present?
-- Should the plan-overlap check block, or only warn and let the human decide?
+## Defaults for v1 (revisit after the pilot)
+- One spoke per batch.
+- `--max` defaults to 2, and a spoke may lower it in its constitution.
+- Integration check: none in v1; it arrives in v2, as a warning first.
+- Gate D locally: optional (runs only when a token is present).
+- Plan overlap: none in v1; it arrives in v2 as a warning that lets the human decide.
